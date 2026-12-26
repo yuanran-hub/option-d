@@ -24,22 +24,23 @@ runtime="$resources/runtime"
 /usr/bin/python3 scripts/prepare_data.py
 mkdir -p "$app/Contents/MacOS" "$helper/Contents/MacOS" "$runtime/book" "$runtime/data" "$resources/licenses"
 if [[ "${1:-}" == --dmg ]]; then
-  /usr/bin/python3 scripts/portable_runtime.py "$resources"
+  /usr/bin/python3 scripts/portable_runtime.py "$resources" --compact
+  /usr/bin/python3 scripts/compact_macos.py .build/data "$runtime/data"
 else
+  cp .build/data/{dictionary,examples}.sqlite "$runtime/data/"
   /usr/bin/python3 -m pip install --disable-pip-version-check --no-compile --upgrade --target "$runtime/vendor" -r requirements.txt
 fi
 cp Info.plist "$app/Contents/Info.plist"
 cp book/Info.plist "$helper/Contents/Info.plist"
 cp runtime/backend.py runtime/context_notes.py runtime/example_service.py runtime/phrase_lookup.py "$runtime/"
 cp runtime/book/*.py "$runtime/book/"
-cp .build/data/{dictionary,examples}.sqlite "$runtime/data/"
 cp LICENSE licenses/*.txt "$resources/licenses/"
 build_executable() {
   local name="$1" output="$2" cpu
   shift 2
   local slices=()
   for cpu in "${cpus[@]}"; do
-    xcrun swiftc -sdk "$sdk" -target "$cpu-apple-macosx26.0" "${flags[@]}" -module-name "$name" "$@" PythonRuntime.swift -o "$stage/$name-$cpu"
+    xcrun swiftc -sdk "$sdk" -target "$cpu-apple-macosx26.0" "${flags[@]}" -module-name "$name" "$@" PythonRuntime.swift ReadingStyle.swift -o "$stage/$name-$cpu"
     slices+=("$stage/$name-$cpu")
   done
   xcrun lipo -create "${slices[@]}" -output "$output"
@@ -51,7 +52,8 @@ codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 if [[ "${1:-}" == --dmg ]]; then
   ln -s /Applications "$stage/disk/Applications"
-  hdiutil create -quiet -volname "查词" -format UDZO -srcfolder "$stage/disk" "$stage/查词.dmg"
+  hdiutil create -quiet -volname "查词" -format UDRO -srcfolder "$stage/disk" "$stage/source.dmg"
+  hdiutil convert -quiet -format ULMO -o "$stage/查词.dmg" "$stage/source.dmg"
   mv -f "$stage/查词.dmg" build/查词.dmg
   echo "$PWD/build/查词.dmg"
 else

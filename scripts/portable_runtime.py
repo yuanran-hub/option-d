@@ -1,5 +1,6 @@
 """Install both relocatable Mac interpreters, their notices, and universal wheels."""
 import hashlib
+import os
 import shutil
 import subprocess
 import sys
@@ -37,7 +38,35 @@ def cached(name, url, digest):
     return path
 
 
-def install(resources):
+def mac_files(wheel):
+    """Keep DOCX templates, XML support and all distribution notices."""
+    for item in wheel.infolist():
+        name = item.filename
+        if name.startswith("docx/templates/default-docx-template/"):
+            continue  # The packaged default.docx is the one used at runtime.
+        if name.startswith("lxml/") and name != "lxml/__init__.py":
+            # python-docx uses etree and its XPath helper, not HTML or objectify.
+            if not (name.startswith(("lxml/etree.", "lxml/_elementpath."))
+                    and name.endswith((".py", ".so"))):
+                continue
+        yield item
+
+
+def share_stdlib(runtime):
+    """Store identical Python sources once on the disk image, without a runtime loader."""
+    arm = runtime / "aarch64/lib/python3.12"
+    intel = runtime / "x86_64/lib/python3.12"
+    for source in arm.rglob("*.py"):
+        other = intel / source.relative_to(arm)
+        if not other.is_file() or other.read_bytes() != source.read_bytes():
+            continue
+        # A copy to a disk that expands hard links still leaves two valid files.
+        link = other.with_suffix(".link")
+        os.link(source, link)
+        link.replace(other)
+
+
+def install(resources, *, compact=False):
     CACHE.mkdir(parents=True, exist_ok=True)
     runtime = resources / "runtime"
     for cpu, digest in INTERPRETERS.items():
@@ -45,9 +74,21 @@ def install(resources):
         archive = cached(cpu + ".tar.gz", f"{UPSTREAM}/releases/download/{TAG}/{name}", digest)
         target = runtime / cpu
         target.mkdir()
+        # The pinned interpreters embed CPython. The shared development library,
+        # Tcl/Tk, pip and the interactive IDE are not needed by the lookup worker.
+        stdlib = "python/lib/python3.12"
+        exclude = ["*/site-packages/*", "*/__pycache__/*"]
+        if compact:
+            exclude.extend(f"{stdlib}/{name}" for name in (
+                "config-*", "ensurepip", "idlelib", "lib2to3", "tkinter", "turtledemo",
+                "turtle.py", "venv", "lib-dynload/_tkinter.*",
+            ))
+        args = [part for pattern in exclude for part in ("--exclude", pattern)]
         subprocess.run(["tar", "-xzf", str(archive), "-C", str(target), "--strip-components", "1",
-                        "--exclude", "*/site-packages/*", "--exclude", "*/__pycache__/*",
-                        "python/bin/python3.12", "python/lib"], check=True)
+                        *args, "python/bin/python3.12", stdlib if compact else "python/lib"], check=True)
+
+    if compact:
+        share_stdlib(runtime)
 
     notices = resources / "licenses/python-build-standalone"
     notices.mkdir()
@@ -64,8 +105,8 @@ def install(resources):
     for location, digest in WHEELS.items():
         wheel = cached(Path(location).name, "https://files.pythonhosted.org/packages/" + location, digest)
         with zipfile.ZipFile(wheel) as package:
-            package.extractall(runtime / "vendor")
+            package.extractall(runtime / "vendor", members=mac_files(package) if compact else None)
 
 
 if __name__ == "__main__":
-    install(Path(sys.argv[1]))
+    install(Path(sys.argv[1]), compact="--compact" in sys.argv[2:])

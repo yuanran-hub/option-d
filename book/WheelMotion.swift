@@ -12,7 +12,7 @@ import SwiftUI
     private var lastTick: CFTimeInterval = 0
 
     func move(to y: CGFloat) -> Bool {
-        guard let scrollView, scrollView.window != nil else { return false }
+        guard let scrollView, scrollView.window?.isVisible == true else { return false }
         target = y
         if frames != nil { return true }
 
@@ -33,7 +33,7 @@ import SwiftUI
     }
 
     @objc private func advance(_ frame: CADisplayLink) {
-        guard let scrollView, scrollView.window != nil else { stop(); return }
+        guard let scrollView, scrollView.window?.isVisible == true else { stop(); return }
         let now = frame.targetTimestamp
         let dt = max(0, now - lastTick)
         lastTick = now

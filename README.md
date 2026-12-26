@@ -8,26 +8,44 @@ macOS 26 及以上 · 支持 Apple 芯片与 Intel · 免费开源
 
 ## 使用截图
 
-**一个词，按下就查。** 复制 `glimpse`，按 ⌥D，音标和中文释义一起出现。浮窗可以留在屏幕上，对照原文慢慢读。
+**复制一个词，按 ⌥D。** 查 `glimpse`，音标和释义一起出现。切回网页，浮窗还在。按 Esc 收起，或在浮窗里按 ⌘F 接着查。
 
-<img src="assets/single-word.png" width="502" alt="glimpse 的查词浮窗，显示音标、一瞥等中文释义和已收录状态">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/single-dark.png">
+  <img src="assets/single-word.png" width="502" alt="浮窗显示 glimpse 的音标和中文释义">
+</picture>
 
-查一次有多快？在一台 Apple M2 Mac 上，应用已运行时测了 51 次单词查询。从浮窗收到文本到更新释义，中位数为 **15 毫秒**，95% 的查询在 **约 56 毫秒**内完成。计时从应用收到文本开始，不含系统派发快捷键、屏幕刷新及首次启动。
+<details>
+<summary>有多快？在一台 Apple M2 Mac 上，200 次单词查询的中位耗时约 10 毫秒。</summary>
 
-**每个词都认识，连起来却读不懂？** 连句子一起复制，按 ⌥D。点一个词就查单词，点浮窗识别出的短语或直接拖过几个词，就查整段表达。比如下面这句里的 `spilled the beans`，点一下就知道是「说漏嘴」。遇到 `She turned the offer down.` 这样的拆分短语，点 `turn down` 会同时高亮 `turned` 和 `down`。只复制词典收录的完整短语，也能直接出释义。
+在 1.14 版浮窗和本机查词服务就绪后，预热 5 次，再逐个查询 200 个带本地例句的不同单词。计时从浮窗收到文本开始，到释义填入并完成布局为止。中位数 10.4 毫秒，95% 的查询在 25.6 毫秒内完成，最慢一次约 613 毫秒。计时不含首次启动、系统派发快捷键、读取剪贴板和屏幕刷新。不同机器和系统负载下会有差异。
 
-<img src="assets/phrase.png" width="502" alt="原句中的 spilled the beans 被高亮，浮窗显示原形 spill the beans 和释义「说漏嘴」">
+1.14 的通用安装包从 1.13 的 120.6 MB 缩至 **41.4 MB**。词典和例句仍在本机，第一次查词也不用等词库下载。
 
-**下次复习，还能看见当时那句话。** 在另一篇文章里又遇到同一个词，新原句会添在同一词条下。打开菜单栏「词」里的阅读生词本，先看原句回想，按住空格看释义，松开遮住，用方向键切词。想换个顺序，选「随机顺序」或点「重新洗牌」。时间和字母都支持正序、倒序。
+</details>
 
-<img src="assets/notebook.png" width="740" alt="生词本将两句原文归在 spill the beans 下，默认遮住释义，右下角提示按住空格查看">
+**每个词都认识，连起来却读不懂？** 把整句复制过来，按 ⌥D，点哪个词就查哪个。比如 `She turned the offer down after reading the contract.`，点浮窗里的 `turn down`，隔着两个词的 `turned` 和 `down` 会一起亮起。这句话说的是她看完合同后**拒绝**了这份邀约。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/phrase-dark.png">
+  <img src="assets/phrase.png" width="502" alt="原句中的 turned 和 down 同时高亮，浮窗显示 turn down 和释义「拒绝」">
+</picture>
+
+[看一下刚复制整句时的浮窗](assets/lookup.png) · 也可以直接拖选连续的几个词，或复制词典收录的完整短语，按 ⌥D 查释义。
+
+**下次复习，还能看见当时那句话。** 在浮窗按 ⌘B，或从菜单栏的「词」打开生词本。再遇到同一个词，新原句会添在同一词条下。按住空格看释义，松开遮住，用方向键切词。选中的词会留在列表中央。时间和字母都支持正序、倒序，想打乱顺序就选「随机顺序」或点「重新洗牌」。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/notebook-dark.png">
+  <img src="assets/notebook.png" width="740" alt="生词本将两句原文归在 turn down 下，释义默认遮住，按住空格查看">
+</picture>
 
 ## 安装
 
 1. 打开下载的磁盘映像，把「查词」拖到「应用程序」。
 2. 从「应用程序」打开「查词」。看到 Mac 菜单栏的「词」，复制一个英文单词，按 **⌥D** 就能试用。要在开机登录后随时查词，可将它加入 macOS 登录项。登录后只在菜单栏显示「词」，按 ⌥D 时才弹出浮窗。
 
-从 1.10 或更早的公开版升级时，先从菜单栏退出旧版，再把「应用程序」中的旧 App 改名为「查词」，将新版拖入并选择替换。启动后，原有生词本会自动载入。
+升级时先在菜单栏的「词」中退出旧版，再把新版拖到「应用程序」并选择替换。若使用 1.10 或更早的公开版，替换前先把旧 App 改名为「查词」。生词本单独保存在本机，升级后会自动载入。
 
 公开版尚未经过 Apple 公证。如果首次打开时系统提示无法验证开发者，请先确认文件来自本仓库，再到「系统设置 → 隐私与安全性」找到「查词」，点「仍要打开」。[Apple 官方说明](https://support.apple.com/zh-cn/102445)
 
@@ -41,7 +59,7 @@ macOS 26 及以上 · 支持 Apple 芯片与 Intel · 免费开源
 
 个人词条、原句以及 Word、HTML、JSON 导出保存在 `~/Library/Application Support/OptionD/Reading/`。生词本工具栏可导出和备份。
 
-应用代码使用 [MIT 许可证](LICENSE)。ECDICT 使用 MIT；Wordset 例句按 CC BY-SA 4.0 提供，并保留其 WordNet 声明。构建脚本从指定上游版本提取例句并创建本地索引。在线补充例句保留接口返回的来源与许可信息。[ECDICT](https://github.com/skywind3000/ECDICT) · [Wordset](https://github.com/wordset/wordset-dictionary) · [第三方许可](licenses/)
+应用代码使用 [MIT 许可证](LICENSE)。ECDICT 使用 MIT 许可证。Wordset 例句按 CC BY-SA 4.0 提供，并保留其 WordNet 声明。构建脚本从指定上游版本提取例句并创建本地索引。在线补充例句保留接口返回的来源与许可信息。[ECDICT](https://github.com/skywind3000/ECDICT) · [Wordset](https://github.com/wordset/wordset-dictionary) · [第三方许可](licenses/)
 
 ## 在 Mac 上构建
 
@@ -66,4 +84,10 @@ OPTION_D_DICTIONARY_DATA="$PWD/.build/data" \
   /usr/bin/python3 -m unittest discover -s runtime
 xcrun swiftc book/BookData.swift tests/ShuffleTests.swift -o .build/shuffle-tests
 .build/shuffle-tests
+```
+
+制作 DMG 后，可用临时目录验证磁盘映像、应用签名、查词、短语、删除与撤销、导出和备份。已安装 Rosetta 的 Apple 芯片 Mac 可在命令末尾加 `--both` 同时验证两种架构的查词服务。
+
+```sh
+/usr/bin/python3 tests/verify_macos.py "build/查词.dmg"
 ```

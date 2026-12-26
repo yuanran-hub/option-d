@@ -64,14 +64,18 @@ func markedText(_ text: String, forms: [String: [String]], selected: String?, li
         result += AttributedString(source.substring(with: NSRange(location: start, length: range.location - start)))
         var word = AttributedString(source.substring(with: range))
         word.inlinePresentationIntent = .stronglyEmphasized
-        word.foregroundColor = .accentColor
+        word.foregroundColor = Color(nsColor: ReadingStyle.ink)
         if links {
             var link = URLComponents()
             link.scheme = "readingbook"
             link.host = "word"
             link.queryItems = [URLQueryItem(name: "lemma", value: lemma)]
             word.link = link.url
-            if selected == lemma { word.backgroundColor = Color.accentColor.opacity(0.12) }
+            if selected == lemma {
+                word.underlineStyle = .single
+            } else {
+                word.inlinePresentationIntent = nil
+            }
         }
         result += word
         start = NSMaxRange(range)
@@ -80,71 +84,150 @@ func markedText(_ text: String, forms: [String: [String]], selected: String?, li
     return result
 }
 
+private let annotation = Color(nsColor: ReadingStyle.note)
+private let readingInk = Color(nsColor: ReadingStyle.ink)
+
 private struct WordHeading: View {
     let word: BookWord
+    private func title(_ size: CGFloat) -> some View {
+        Text(word.lemma)
+            .font(.system(size: size * ReadingStyle.scale, weight: .medium, design: .serif))
+            .fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled)
+            .accessibilityAddTraits(.isHeader)
+    }
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(word.lemma)
-                .font(.system(size: 42, weight: .medium, design: .serif))
-                .tracking(-0.7).textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-            if let phonetic = word.phonetic, !phonetic.isEmpty {
-                Text("/\(phonetic)/").font(.system(size: 15)).foregroundStyle(.secondary).textSelection(.enabled)
+        if let ipa = word.phonetic, !ipa.isEmpty {
+            let pronunciation = Text("/\(ipa)/")
+                .font(.system(size: ReadingStyle.phonetic))
+                .foregroundStyle(annotation).textSelection(.enabled)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 16) {
+                    title(42).fixedSize()
+                    pronunciation.fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    wrappingTitle
+                    pronunciation.fixedSize(horizontal: false, vertical: true)
+                }
             }
+        } else { wrappingTitle }
+    }
+    private var wrappingTitle: some View {
+        ViewThatFits(in: .horizontal) {
+            title(42).fixedSize()
+            title(35).fixedSize()
+            title(32)
         }
     }
 }
 
 private struct Definition: View {
     let word: BookWord
-    private static let prefix = try! NSRegularExpression(pattern: #"^(?:[a-z]{1,7}\.)+(?=\s)"#)
     var body: some View {
-        let lines = (word.translation ?? "").split(separator: "\n")
+        let lines = ReadingLine.parse(word.translation ?? "")
+        let column = ReadingLine.indent(lines)
         VStack(alignment: .leading, spacing: 7) {
-            if lines.isEmpty { Text("词库暂无中文释义").foregroundStyle(.secondary) }
-            ForEach(Array(lines.enumerated()), id: \.offset) { _, slice in
-                let line = String(slice) as NSString
-                if let part = Self.prefix.firstMatch(in: line as String, range: NSRange(location: 0, length: line.length)) {
-                    HStack(alignment: .firstTextBaseline, spacing: 9) {
-                        Text(line.substring(with: part.range)).font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(.secondary).frame(width: 38, alignment: .leading)
-                        Text(line.substring(from: NSMaxRange(part.range)).trimmingCharacters(in: .whitespaces))
+            if lines.isEmpty { Text("词库暂无中文释义").foregroundStyle(annotation) }
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    if !line.label.isEmpty {
+                        Text(line.label).font(.system(size: ReadingStyle.part, weight: .semibold))
+                            .foregroundStyle(annotation).frame(width: column, alignment: .leading)
                     }
-                } else { Text(line as String) }
+                    Text(line.meaning).fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: 22 * ReadingStyle.scale, alignment: .leading)
+                }
             }
-        }.font(.system(size: 16)).lineSpacing(3).textSelection(.enabled)
+        }.font(.system(size: ReadingStyle.body)).lineSpacing(3).textSelection(.enabled)
     }
 }
 
-private struct PassageCard: View {
+/// The margin line repeats the visual cue in the lookup panel without boxing the prose.
+private struct Excerpt: View {
     let text: AttributedString
     var translation: String? = nil
     var action: (() -> Void)? = nil
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 12) {
-                Text(text).font(.system(size: 18, design: .serif)).lineSpacing(5)
-                    .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
-                if let action {
-                    Button(action: action) { Image(systemName: "arrow.up.right").font(.caption) }
-                        .buttonStyle(.plain).foregroundStyle(.secondary)
-                        .help("查看这段原文中查过的词").accessibilityLabel("查看这段原文")
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(text).font(.system(size: ReadingStyle.passage, design: .serif))
+                    .lineSpacing(5).tint(readingInk)
+                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                if let translation, !translation.isEmpty {
+                    Text(translation).font(.system(size: 15 * ReadingStyle.scale))
+                        .foregroundStyle(annotation).lineSpacing(3).textSelection(.enabled)
                 }
             }
-            if let translation, !translation.isEmpty {
-                Text(translation).font(.system(size: 14)).foregroundStyle(.secondary).textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 3)
+            .padding(.leading, ReadingStyle.margin)
+            .overlay(alignment: .leading) {
+                Capsule().fill(Color(nsColor: ReadingStyle.rule))
+                    .frame(width: ReadingStyle.ruleWidth).padding(.vertical, 2)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
+            if let action {
+                Button(action: action) {
+                    Image(systemName: "arrow.up.right").font(.body.weight(.medium))
+                        .frame(width: 28, height: 28).contentShape(Circle())
+                }
+                .buttonStyle(.borderless).foregroundStyle(annotation)
+                .help("查看这段原文中查过的词").accessibilityLabel("查看这段原文")
             }
         }
-        .padding(.horizontal, 17).padding(.vertical, 14)
-        .background(.background.opacity(0.55), in: RoundedRectangle(cornerRadius: 15))
-        .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(.primary.opacity(0.08)).allowsHitTesting(false))
     }
 }
 
 private struct SectionLabel: View {
     let text: String
     var body: some View {
-        Text(text).font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
+        Text(text).font(.headline).foregroundStyle(annotation).accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Keep the space of a short definition stable during a press. The hidden state
+/// contains no dictionary text that VoiceOver or text selection could expose.
+private struct ReviewMeaning: View {
+    let word: BookWord
+    let visible: Bool
+    var body: some View {
+        let lines = ReadingLine.parse(word.translation ?? "")
+        let column = ReadingLine.indent(lines)
+        Group {
+            if visible {
+                Definition(word: word)
+            } else {
+                VStack(alignment: .leading, spacing: 7) {
+                    ForEach(0..<min(max(1, lines.count), 3), id: \.self) { i in
+                        HStack(spacing: 0) {
+                            if lines.indices.contains(i), !lines[i].label.isEmpty {
+                                Text(lines[i].label).font(.system(size: ReadingStyle.part, weight: .semibold))
+                                    .foregroundStyle(annotation).frame(width: column, alignment: .leading)
+                            }
+                            Text("••••••").font(.system(size: 14 * ReadingStyle.scale, weight: .medium, design: .rounded))
+                                .tracking(3 * ReadingStyle.scale).foregroundStyle(.primary.opacity(0.28))
+                                .accessibilityHidden(true)
+                        }.frame(height: 22 * ReadingStyle.scale)
+                    }
+                }.accessibilityElement(children: .ignore).accessibilityLabel("释义已遮住，按住空格查看")
+            }
+        }
+    }
+}
+
+struct ReaderSurface: ViewModifier {
+    let reduceTransparency: Bool
+    let contrast: ColorSchemeContrast
+    func body(content: Content) -> some View {
+        if reduceTransparency || contrast == .increased {
+            content.background(Color(nsColor: .controlBackgroundColor), in: Capsule())
+                .overlay(Capsule().strokeBorder(contrast == .increased ? .primary : .secondary, lineWidth: 1)
+                    .allowsHitTesting(false))
+        } else {
+            content.glassEffect(.regular, in: Capsule())
+        }
     }
 }
 
@@ -177,37 +260,56 @@ struct BookView: View {
     @AppStorage("readingBookUndo") private var undoData = Data()
     @State private var editingWord = false
     @State private var editingSearch = false
+    @State private var columns: NavigationSplitViewVisibility = .all
     @State private var notice: BookNotice?
     @State private var backingUp = false
     @FocusState private var searching: Bool
     @Environment(\.scenePhase) private var phase
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        HSplitView {
-            sidebar.frame(minWidth: 204, idealWidth: 240, maxWidth: 278)
+        NavigationSplitView(columnVisibility: $columns) {
+            sidebar
+                .navigationSplitViewColumnWidth(min: 214, ideal: 244, max: 320)
+        } detail: {
             VStack(spacing: 0) {
                 detail.frame(maxWidth: .infinity, maxHeight: .infinity)
-                if activeWord != nil || undoReceipt != nil { reviewBar }
-            }.frame(minWidth: 405, maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .frame(minWidth: 665, minHeight: 430)
-        .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
-                Menu {
-                    Button("打开 Word 文稿") {
-                        if !NSWorkspace.shared.open(store.location.wordDocument) {
-                            notice = BookNotice(title: "未能打开文稿", detail: "请确认 Word 文稿已生成，并且 Mac 上有可以打开它的应用。")
+                if activeWord != nil { reviewBar }
+            }
+            .frame(minWidth: 370, maxWidth: .infinity, maxHeight: .infinity)
+            .toolbar {
+                if let undo = undoReceipt {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("撤销删除", systemImage: "arrow.uturn.backward") {
+                            edit("undo", receipt: undo)
                         }
+                        .labelStyle(.titleAndIcon).disabled(editingWord)
+                        .help("恢复「" + undo.word + "」及原文")
                     }
-                    Button("导出完整词库（JSON）…") { save(.json) }
-                    Divider()
-                    Button("备份词库…") { save(.zip) }.disabled(backingUp)
-                } label: { Label("导出与备份", systemImage: "square.and.arrow.up") }
-                .menuIndicator(.hidden).help("导出与备份")
+                }
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button("删除词条", systemImage: "trash", action: deleteSelection)
+                        .help(activeWord.map { "删除「" + $0 + "」及其原文记录" } ?? "删除词条")
+                        .disabled(activeWord == nil || editingWord)
+                    Menu {
+                        Button("打开 Word 文稿", action: openDocument)
+                        Button("导出完整词库（JSON）…") { save(.json) }
+                        Divider()
+                        Button("备份词库…") { save(.zip) }.disabled(backingUp)
+                    } label: { Label("导出与备份", systemImage: "square.and.arrow.up") }
+                    .menuIndicator(.hidden).help("导出与备份")
+                }
             }
         }
+        .navigationSplitViewStyle(.balanced)
+        .focusedSceneValue(\.readerCommands, ReaderActions(
+            delete: activeWord == nil || editingWord ? nil : deleteSelection,
+            undo: editingWord ? nil : undoReceipt.map { receipt in { edit("undo", receipt: receipt) } },
+            document: openDocument, export: { save(.json) }, backup: backingUp ? nil : { save(.zip) }))
+        .frame(minWidth: 650, minHeight: 400)
         .onAppear { updateResults(newRound: order == .random) }
+        .onChange(of: searching) { if searching { controls.cancelHold() } else { editingSearch = false } }
         .onChange(of: store.revision) { updateResults() }
         .onChange(of: order) { updateResults(preferMatch: true, newRound: order == .random) }
         .onChange(of: selectedPassage) { choosePassageWord() }
@@ -232,31 +334,13 @@ struct BookView: View {
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(spacing: 12) {
-                HStack(spacing: 7) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    if editingSearch {
-                        TextField("搜索单词、中文或原文", text: Binding(get: { query }, set: setQuery))
-                            .textFieldStyle(.plain).focused($searching)
-                            .accessibilityLabel("搜索单词、中文或原文").onSubmit { endSearch() }
-                            .onAppear { searching = true }
-                    } else {
-                        Text(query.isEmpty ? "搜索单词、中文或原文" : query)
-                            .foregroundStyle(query.isEmpty ? .secondary : .primary)
-                            .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                            .accessibilityAddTraits(.isButton).accessibilityAction { beginSearch() }
-                    }
-                    if !query.isEmpty {
-                        Button { setQuery("") } label: { Image(systemName: "xmark.circle.fill") }
-                            .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("清除搜索")
-                    }
-                }
-                .contentShape(Rectangle()).onTapGesture { beginSearch() }
-                .font(.system(size: 13)).padding(.horizontal, 12).frame(height: 33)
-                .glassEffect(.regular, in: Capsule())
-                HStack {
-                    modePicker
-                    Spacer(minLength: 6)
+            VStack(spacing: 10) {
+                search
+                HStack(spacing: 10) {
+                    Picker("浏览方式", selection: $mode) {
+                        ForEach(BrowseMode.allCases) { item in Text(item.rawValue).tag(item) }
+                    }.pickerStyle(.segmented).labelsHidden().controlSize(.large)
+                    Spacer(minLength: 0)
                     Menu {
                         Picker("排序", selection: $order) {
                             ForEach(BookOrder.allCases) { value in Text(value.title).tag(value) }
@@ -266,22 +350,23 @@ struct BookView: View {
                             Button("重新洗牌", systemImage: "shuffle") { updateResults(newRound: true) }
                                 .disabled((mode == .words ? wordIDs.count : passages.count) < 2)
                         }
-                    } label: { Image(systemName: order == .random ? "shuffle" : "arrow.up.arrow.down") }
-                        .menuStyle(.borderlessButton).menuIndicator(.hidden)
-                        .padding(.horizontal, 6).frame(minWidth: 32, minHeight: 27)
-                        .glassEffect(.regular, in: Capsule())
-                        .accessibilityLabel("排序")
-                        .help("排序 · " + order.title)
+                    } label: {
+                        Image(systemName: order == .random ? "shuffle" : "arrow.up.arrow.down")
+                            .frame(width: 28, height: 28)
+                    }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .accessibilityLabel("排序").accessibilityValue(order.title)
+                    .help("排序 · " + order.title)
                 }
-            }.padding(.horizontal, 13).padding(.top, 15).padding(.bottom, 10)
+            }.padding(.horizontal, 14).padding(.top, 9).padding(.bottom, 9)
             if mode == .words {
-                CenteredWordList(words: wordIDs, selection: $selectedWord)
+                CenteredWordList(words: wordIDs, selection: $selectedWord, onPick: endSearch)
             } else {
                 ScrollViewReader { reader in
                     ScrollView {
                         LazyVStack(spacing: 2) {
                             ForEach(passages) { passage in
-                                Button { selectedPassage = passage.id } label: {
+                                Button { endSearch(); selectedPassage = passage.id } label: {
                                     Text(passage.text).font(.system(size: 14, design: .serif))
                                         .lineLimit(2).multilineTextAlignment(.leading)
                                         .padding(.horizontal, 12).padding(.vertical, 7)
@@ -290,7 +375,10 @@ struct BookView: View {
                                 .buttonStyle(.plain)
                                 .background {
                                     if selectedPassage == passage.id {
-                                        Color.clear.glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14))
+                                        RoundedRectangle(cornerRadius: 11).fill(readingInk.opacity(0.12))
+                                            .overlay(alignment: .leading) {
+                                                Capsule().fill(readingInk).frame(width: 3).padding(.vertical, 9)
+                                            }
                                     }
                                 }
                                 .accessibilityAddTraits(selectedPassage == passage.id ? .isSelected : [])
@@ -307,41 +395,46 @@ struct BookView: View {
                 HStack { ProgressView().controlSize(.small); Text("正在备份词库").font(.caption) }
                     .padding(12)
             }
-            if let problem = store.problem {
+            if let problem = store.problem, !store.index.words.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("词库暂时无法更新").font(.callout)
                     Button("重新读取") { store.refresh() }.help(problem)
                 }.padding(12)
             }
         }.frame(maxHeight: .infinity)
-        .background {
-            LinearGradient(colors: [.cyan.opacity(0.075), .clear, .indigo.opacity(0.07)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-                .background(.regularMaterial)
-        }
+        .background { if reduceTransparency { Color(nsColor: .windowBackgroundColor) } }
     }
 
-    private var modePicker: some View {
-        HStack(spacing: 0) {
-            ForEach(BrowseMode.allCases) { item in
-                Button { mode = item } label: {
-                    Text(item.rawValue).font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(mode == item ? .primary : .secondary)
-                        .frame(width: 45, height: 27).contentShape(Capsule())
+    private var search: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "magnifyingglass").foregroundStyle(annotation).accessibilityHidden(true)
+            // Creating the editor only on request keeps the first Space and arrow keys
+            // in the reader, even when AppKit automatically focuses the first text field.
+            if editingSearch {
+                TextField("搜索单词、中文或原文", text: Binding(get: { query }, set: setQuery))
+                    .textFieldStyle(.plain).focused($searching)
+                    .accessibilityLabel("搜索单词、中文或原文").onSubmit { endSearch() }
+                    .onAppear { searching = true }
+            } else {
+                Button(action: beginSearch) {
+                    Text(query.isEmpty ? "搜索单词、中文或原文" : query)
+                        .foregroundStyle(query.isEmpty ? annotation : Color.primary)
+                        .lineLimit(1).frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain).help("搜索（⌘F）")
+            }
+            if !query.isEmpty {
+                Button { setQuery("") } label: {
+                    Image(systemName: "xmark.circle.fill").frame(width: 24, height: 28).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(mode == item ? .isSelected : [])
+                .buttonStyle(.plain).foregroundStyle(annotation).accessibilityLabel("清除搜索")
             }
         }
-        .background(alignment: .leading) {
-            Color.clear.frame(width: 45, height: 27)
-                .glassEffect(.regular, in: Capsule())
-                .offset(x: mode == .words ? 0 : 45)
-                .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: mode)
-                .allowsHitTesting(false)
-        }
-        .padding(2).background(.primary.opacity(0.07), in: Capsule())
-        .accessibilityElement(children: .contain).accessibilityLabel("浏览方式")
+        .font(.body).padding(.leading, 11).padding(.trailing, 6).frame(minHeight: 32)
+        .background(.primary.opacity(0.065), in: Capsule())
+        .overlay(Capsule().strokeBorder(searching ? Color(nsColor: .keyboardFocusIndicatorColor) :
+                       contrast == .increased ? annotation : .clear, lineWidth: searching ? 2 : 1))
+        .contentShape(Capsule()).onTapGesture { beginSearch() }
     }
 
     @ViewBuilder private var detail: some View {
@@ -349,28 +442,28 @@ struct BookView: View {
             ProgressView().controlSize(.small)
         } else if mode == .words, let id = selectedWord, let word = store.index.byWord[id], wordIDs.contains(id) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 23) {
+                VStack(alignment: .leading, spacing: 21) {
                     WordHeading(word: word)
-                    if controls.showsMeaning { Definition(word: word) }
+                    ReviewMeaning(word: word, visible: controls.showsMeaning)
                     if let contexts = word.contexts, !contexts.isEmpty {
-                        Divider()
-                        VStack(alignment: .leading, spacing: 10) {
-                            SectionLabel(text: "阅读原文")
+                        VStack(alignment: .leading, spacing: 15) {
+                            SectionLabel(text: "原文")
                             ForEach(contexts, id: \.text) { c in
-                                PassageCard(text: markedText(c.text, forms: [id: c.forms ?? [id]], selected: id, links: false, positions: [id: c.occurrences ?? []]),
+                                Excerpt(text: markedText(c.text, forms: [id: c.forms ?? [id]], selected: id, links: false, positions: [id: c.occurrences ?? []]),
                                             action: { openPassage(c.text, lemma: id) })
                                 if controls.showsMeaning { readingNotes(c, lemma: id) }
                             }
                         }
                     } else if let example = word.example {
-                        Divider()
-                        VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 15) {
                             SectionLabel(text: "例句")
-                            PassageCard(text: markedText(example.text, forms: [id: [id] + (word.forms ?? [])], selected: id, links: false),
+                            Excerpt(text: markedText(example.text, forms: [id: [id] + (word.forms ?? [])], selected: id, links: false),
                                         translation: controls.showsMeaning ? example.translation : nil)
                         }
                     }
-                }.padding(30).frame(maxWidth: 850, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
+                }.frame(maxWidth: 720, alignment: .leading)
+                 .padding(.horizontal, 32).padding(.vertical, 28)
+                 .frame(maxWidth: .infinity, alignment: .center)
             }
             .scrollPosition($detailPosition)
             .onChange(of: id, initial: true) { detailPosition.scrollTo(edge: .top) }
@@ -378,8 +471,8 @@ struct BookView: View {
         } else if mode == .passages, let passage = currentPassage {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    SectionLabel(text: "阅读原文")
-                    PassageCard(text: markedText(passage.text, forms: passage.words, selected: passageWord, links: true, positions: passage.positions))
+                    SectionLabel(text: "原文")
+                    Excerpt(text: markedText(passage.text, forms: passage.words, selected: passageWord, links: true, positions: passage.positions))
                         .environment(\.openURL, OpenURLAction { url in
                             guard url.scheme == "readingbook",
                                   let lemma = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first?.value,
@@ -387,28 +480,37 @@ struct BookView: View {
                             passageWord = lemma
                             return .handled
                         })
-                    Picker("原文中的词", selection: $passageWord) {
-                        ForEach(orderedWords(passage), id: \.self) { lemma in Text(lemma).tag(Optional(lemma)) }
-                    }.pickerStyle(.menu).fixedSize().accessibilityLabel("选择原文中的词")
+                    if passage.words.count > 1 {
+                        Picker("原文中的词", selection: $passageWord) {
+                            ForEach(orderedWords(passage), id: \.self) { lemma in Text(lemma).tag(Optional(lemma)) }
+                        }.pickerStyle(.menu).frame(maxWidth: 300, alignment: .leading)
+                            .accessibilityLabel("选择原文中的词")
+                    }
                     if let id = passageWord, let word = store.index.byWord[id] {
                         Divider()
                         WordHeading(word: word)
+                        ReviewMeaning(word: word, visible: controls.showsMeaning)
                         if controls.showsMeaning {
-                            Definition(word: word)
                             if let context = word.contexts?.first(where: { $0.text == passage.text }) {
                                 readingNotes(context, lemma: id)
                             }
                         }
                         Button("查看这个词的全部原文") { openWord(id) }.buttonStyle(.link)
                     }
-                }.padding(30).frame(maxWidth: 850, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
+                }.frame(maxWidth: 720, alignment: .leading)
+                 .padding(.horizontal, 32).padding(.vertical, 28)
+                 .frame(maxWidth: .infinity, alignment: .center)
             }.id(passage.id)
         } else if mode == .words ? !wordIDs.isEmpty : !passages.isEmpty {
             ContentUnavailableView(mode == .words ? "选择一个单词" : "选择一段原文", systemImage: "book")
         } else if !query.isEmpty {
             ContentUnavailableView("没有匹配的结果", systemImage: "magnifyingglass", description: Text("试试单词原形、中文释义，或原句中的几个词。"))
         } else if store.problem != nil && store.index.words.isEmpty {
-            ContentUnavailableView("无法读取词库", systemImage: "book.closed", description: Text("请使用左下方的「重新读取」。"))
+            ContentUnavailableView {
+                Label("无法读取词库", systemImage: "book.closed")
+            } actions: {
+                Button("重新读取") { store.refresh() }
+            }
         } else {
             ContentUnavailableView(mode == .words ? "生词本还是空的" : "尚未收录原文", systemImage: "book",
                                    description: Text(mode == .words ? "复制英文后按 ⌥D，查过的词会出现在这里。" : "复制一段英文后按 ⌥D，再点选其中的词。"))
@@ -424,8 +526,8 @@ struct BookView: View {
                         Text(items.count == 1 ? "这句里" : "这句里 · 第 \(index + 1) 处")
                             .font(.caption).foregroundStyle(.secondary)
                         Button { editReadingNote(context, lemma, occurrence, note) } label: {
-                            Image(systemName: "pencil")
-                        }.buttonStyle(.plain).help("修改句中义")
+                            Image(systemName: "pencil").frame(width: 28, height: 28).contentShape(Circle())
+                        }.buttonStyle(.borderless).accessibilityLabel("修改句中义").help("修改句中义")
                     }
                     Text(note.meaning).textSelection(.enabled)
                     if !note.nuance.isEmpty { Text(note.nuance).foregroundStyle(.secondary) }
@@ -559,6 +661,7 @@ struct BookView: View {
     }
     private func beginSearch() {
         controls.cancelHold()
+        if columns == .detailOnly { columns = .all }
         editingSearch = true
         searching = true
     }
@@ -578,36 +681,57 @@ struct BookView: View {
         if mode == .words { selectedWord = next } else { passageWord = next }
     }
 
-    private var reviewBar: some View {
-        GlassEffectContainer(spacing: 4) {
-            HStack(spacing: 10) {
-                if let id = activeWord {
-                    Button {
-                        edit("delete", receipt: DeletionReceipt(word: id, token: UUID().uuidString))
-                    } label: { Image(systemName: "trash") }
-                    .buttonStyle(.glass).buttonBorderShape(.circle).help("删除「" + id + "」及其原文记录")
-                    .accessibilityLabel("删除词条 " + id).disabled(editingWord)
-                }
-                if let undo = undoReceipt {
-                    Button("撤销删除") { edit("undo", receipt: undo) }
-                        .buttonStyle(.glass).font(.callout).disabled(editingWord)
-                        .help("恢复「" + undo.word + "」及原文")
-                }
-                Spacer()
-                if activeWord != nil {
-                    Text("方向键切词").font(.caption).foregroundStyle(.secondary)
-                    Label("按住空格看释义", systemImage: controls.showsMeaning ? "eye.fill" : "eye")
-                        .font(.callout).padding(.horizontal, 12).frame(height: 29)
-                        .glassEffect(.regular.interactive(), in: Capsule())
-                        .contentShape(Capsule())
-                        .gesture(DragGesture(minimumDistance: 0)
-                            .onChanged { _ in if !controls.pointerHeld { controls.pointerHeld = true } }
-                            .onEnded { _ in controls.pointerHeld = false })
-                        .onDisappear { if controls.pointerHeld { controls.pointerHeld = false } }
-                        .help("也可以用鼠标按住这里查看释义，松开即遮住")
-                }
-            }.padding(.horizontal, 23).frame(height: 49)
+    private func openDocument() {
+        if !NSWorkspace.shared.open(store.location.wordDocument) {
+            notice = BookNotice(title: "未能打开文稿", detail: "请确认 Word 文稿已生成，并且 Mac 上有可以打开它的应用。")
         }
+    }
+
+    private func deleteSelection() {
+        guard let id = activeWord else { return }
+        edit("delete", receipt: DeletionReceipt(word: id, token: UUID().uuidString))
+    }
+
+    private var reviewBar: some View {
+        let sequence = mode == .words ? wordIDs : currentPassage.map(orderedWords) ?? []
+        let index = activeWord.flatMap { sequence.firstIndex(of: $0) } ?? 0
+        return HStack(spacing: 2) {
+            step(-1).disabled(index == 0 || editingWord)
+            Rectangle().fill(.primary.opacity(0.16)).frame(width: 1, height: 15).accessibilityHidden(true)
+            Label(controls.showsMeaning ? "松开隐藏释义" : "按住空格看释义",
+                  systemImage: controls.showsMeaning ? "eye.fill" : "eye")
+                .font(.body.weight(.medium))
+                .foregroundStyle(controls.showsMeaning ? readingInk : Color.primary)
+                .frame(minWidth: 138, minHeight: 38)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { _ in if !controls.pointerHeld { controls.pointerHeld = true } }
+                    .onEnded { _ in controls.pointerHeld = false })
+                .onDisappear { if controls.pointerHeld { controls.pointerHeld = false } }
+                .accessibilityLabel("按住空格看释义")
+                .help("按住空格或鼠标查看释义，松开即遮住")
+                .accessibilityHint("按住空格或鼠标显示，松开隐藏")
+                .accessibilityValue(controls.showsMeaning ? "已显示" : "已隐藏")
+            Rectangle().fill(.primary.opacity(0.16)).frame(width: 1, height: 15).accessibilityHidden(true)
+            step(1).disabled(index + 1 >= sequence.count || editingWord)
+        }
+        .padding(.horizontal, 4).padding(.vertical, 2)
+        .modifier(ReaderSurface(reduceTransparency: reduceTransparency, contrast: contrast))
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func step(_ direction: Int) -> some View {
+        let title = direction < 0 ? "上一个词" : "下一个词"
+        return Button {
+            endSearch()
+            moveSelection(by: direction)
+        } label: {
+            Image(systemName: direction < 0 ? "chevron.up" : "chevron.down")
+                .font(.body.weight(.semibold)).frame(width: 34, height: 34).contentShape(Circle())
+        }
+        .buttonStyle(.borderless).accessibilityLabel(title)
+        .help(title + (direction < 0 ? "（↑ 或 ←）" : "（↓ 或 →）"))
     }
 
     private func edit(_ action: String, receipt: DeletionReceipt) {

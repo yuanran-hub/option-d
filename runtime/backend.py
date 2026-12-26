@@ -74,7 +74,7 @@ def clean_selection(value):
 
 def dictionary_lookup(value, dictionary=DATA / "dictionary.sqlite", lemma_hint=""):
     surface = clean_selection(value)
-    db = sqlite3.connect(f"file:{dictionary}?mode=ro", uri=True)
+    db = sqlite3.connect(Path(dictionary).absolute().as_uri() + "?mode=ro", uri=True)
     db.row_factory = sqlite3.Row
     word = surface.lower()
     row = db.execute("SELECT * FROM words WHERE word=?", (word,)).fetchone()

@@ -1,6 +1,7 @@
 import html
 import importlib.util
 import json
+import sqlite3
 import tempfile
 import time
 import unittest
@@ -14,6 +15,19 @@ from docx import Document
 
 
 class LookupAcceptance(unittest.TestCase):
+    def test_dictionary_inside_a_path_with_uri_characters(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # Exercise the file URI without copying the full offline dictionary.
+            location = Path(tmp) / "Mac #1 100% 查词"
+            location.mkdir()
+            dictionary = location / "dictionary.sqlite"
+            with sqlite3.connect(dictionary) as db:
+                db.execute("CREATE TABLE words (word TEXT, phonetic TEXT, translation TEXT, exchange TEXT, definition TEXT)")
+                db.execute("INSERT INTO words VALUES ('glimpse', '', '一瞥', '', '')")
+            db.close()
+            result = backend.dictionary_lookup("glimpse", dictionary)
+            self.assertEqual(result["translation"], "一瞥")
+
     def test_phrase_discovery_matches_whole_words_and_dictionary_inflections(self):
         from phrase_lookup import recognize
         db = backend.DATA / "dictionary.sqlite"
