@@ -2,7 +2,7 @@
 
 **复制英文，按 ⌥D，中文释义就浮在原文旁。** 在网页、PDF 或电子书里遇到生词，手不用离开键盘。看懂了，按 Esc 接着读。词典随 App 安装，断网也能查，收录和补例句都在后台进行。
 
-[**下载「查词」Mac 版（DMG）**](https://github.com/yuanran-hub/option-d/releases/latest/download/Chaci.dmg) · [安装和上手](#安装) · [使用截图](#使用截图) · [生词图谱](#生词图谱) · [版本记录](https://github.com/yuanran-hub/option-d/releases)
+[**下载查词 1.15 for Mac（DMG · 41.6 MB）**](https://github.com/yuanran-hub/option-d/raw/refs/heads/mac-download/Chaci.dmg) · [安装和上手](#安装) · [使用截图](#使用截图) · [生词图谱](#生词图谱) · [校验值](https://github.com/yuanran-hub/option-d/blob/mac-download/SHA256SUMS) · [版本记录](https://github.com/yuanran-hub/option-d/releases)
 
 macOS 26 及以上 · 支持 Apple 芯片与 Intel · 免费开源
 
@@ -20,7 +20,7 @@ macOS 26 及以上 · 支持 Apple 芯片与 Intel · 免费开源
 
 在 1.14 版浮窗和本机查词服务就绪后，预热 5 次，再逐个查询 200 个带本地例句的不同单词。计时从浮窗收到文本开始，到释义填入并完成布局为止。中位数 10.4 毫秒，95% 的查询在 25.6 毫秒内完成，最慢一次约 613 毫秒。计时不含首次启动、系统派发快捷键、读取剪贴板和屏幕刷新。不同机器和系统负载下会有差异。
 
-1.14 的通用安装包从 1.13 的 120.6 MB 缩至 **41.4 MB**。词典和例句仍在本机，第一次查词也不用等词库下载。
+1.15 的通用安装包包含生词图谱和首次使用教程，大小为 **41.6 MB**。词典和例句仍在本机，第一次查词也不用等词库下载。
 
 </details>
 
