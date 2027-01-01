@@ -1,0 +1,763 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>生词图谱</title></head><body>
+<div id="chaci-orchard" lang="zh-CN" role="region" aria-label="生词图谱">
+  <div class="orchard-field">
+    <canvas role="img" aria-label="按语义聚集。指向圆点看释义，点按固定。可从下方词表定位任意词。"></canvas>
+    <div class="orchard-message">正在展开图谱…</div>
+    <div class="orchard-names"></div>
+    <button type="button" class="orchard-pop hotspot" hidden aria-label="查看词条" aria-expanded="false">
+      <i aria-hidden="true"></i><span class="orchard-pop-main"><strong lang="en"></strong><span class="orchard-brief"></span></span>
+      <svg viewBox="0 0 12 16" width="12" height="16" aria-hidden="true"><path d="m3.7 3.5 4.5 4.5-4.5 4.5"/></svg>
+    </button>
+    <section class="orchard-read" hidden aria-label="单词释义">
+      <div class="orchard-head">
+        <strong lang="en"></strong>
+        <button type="button" class="orchard-delete hotspot" disabled>
+          <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M2.5 5h15M7 5V3.4A1.4 1.4 0 0 1 8.4 2h3.2A1.4 1.4 0 0 1 13 3.4V5M4.5 5l.8 11a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-11M8.3 8.4l.2 6m3.2-6-.2 6"/></svg>删除
+        </button>
+        <button type="button" class="orchard-close hotspot" aria-label="返回图谱"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="m3.5 3.5 9 9m0-9-9 9"/></svg></button>
+      </div>
+      <div lang="en" class="orchard-pron"></div>
+      <div class="orchard-meaning"></div>
+      <div class="orchard-def"></div>
+      <div class="orchard-context"></div>
+      <div class="orchard-near" role="group" aria-label="相连的词"></div>
+    </section>
+  </div>
+  <div class="orchard-bottom">
+    <label class="orchard-pick">
+      <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true"><path d="M6.5 4h9m-9 5h9m-9 5h9M2.5 4h.35M2.5 9h.35m-.35 5h.35"/></svg><span>词表</span>
+      <svg width="11" height="12" viewBox="0 0 14 14" aria-hidden="true"><path d="m2.8 5.2 4.2 4 4.2-4"/></svg>
+      <select class="hotspot" aria-label="从词表选择并定位"></select>
+    </label>
+    <div class="orchard-zoom" role="group" aria-label="缩放">
+      <button type="button" class="orchard-out hotspot" aria-label="缩小"><svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12"/></svg></button>
+      <button type="button" class="orchard-fit hotspot" aria-label="回到全图">100%</button>
+      <button type="button" class="orchard-in hotspot" aria-label="放大"><svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12M10 4v12"/></svg></button>
+    </div>
+  </div>
+  <span aria-live="polite" class="orchard-status"></span>
+</div>
+<style>
+#chaci-orchard{position:relative;width:100%;max-width:100%;min-width:0;contain:inline-size;isolation:isolate;overflow:hidden;box-sizing:border-box;--paper:#fff;--text:#202128;--sub:#51555f;--tint:#ed4171;color-scheme:light;background:var(--paper);color:var(--text);border-radius:21px;box-shadow:inset 0 0 0 1px #1e284410;font:14px/1.35 -apple-system,BlinkMacSystemFont,"Helvetica Neue","PingFang SC",sans-serif;letter-spacing:normal;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+#chaci-orchard *{box-sizing:border-box}
+#chaci-orchard [hidden]{display:none!important}
+#chaci-orchard svg{display:block;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#chaci-orchard button{appearance:none;display:flex;align-items:center;justify-content:center;border:none;background:none;margin:0;padding:0;font:inherit;color:inherit;border-radius:13px}
+#chaci-orchard .orchard-field{height:540px;position:relative;overflow:hidden}
+#chaci-orchard canvas{display:block;position:absolute;inset:0;touch-action:pan-y;width:100%;height:100%}
+#chaci-orchard .orchard-names{position:absolute;inset:0;pointer-events:none}
+#chaci-orchard .orchard-label{position:absolute;pointer-events:auto;white-space:nowrap;padding:0 3px;letter-spacing:-.016em;font-weight:500;color:#3b3c44;background:linear-gradient(90deg,transparent,#fffffff4 12%,#fffffff4 88%,transparent);text-shadow:0 0 3px white,0 1px 2px white,1px 0 3px white,-1px 0 3px white}
+#chaci-orchard .orchard-label[data-near]{color:var(--deep);font-weight:600}
+#chaci-orchard .orchard-label[data-away]{opacity:.83}
+#chaci-orchard .orchard-label[data-covered]{visibility:hidden;pointer-events:none}
+#chaci-orchard .orchard-pop,#chaci-orchard .orchard-read,#chaci-orchard .orchard-zoom,#chaci-orchard .orchard-pick{border:1px solid #48445019;background:linear-gradient(153deg,#fffffffa,#f8f8fbe8);box-shadow:inset 0 0 0 1.15px #fffffff0,0 1px 2px #15132a0a,0 3px 12px #2321370d;backdrop-filter:blur(15px) saturate(155%);-webkit-backdrop-filter:blur(15px) saturate(155%)}
+#chaci-orchard .orchard-pop{position:absolute;width:max-content;min-height:42px;max-width:calc(100% - 18px);gap:10px;padding:9px 13px 9px 15px;border-radius:26px;z-index:3;justify-content:flex-start;background:radial-gradient(ellipse 75px 68px at 10% 47%,color-mix(in srgb,var(--tint) 21%,transparent),transparent),linear-gradient(160deg,#fffffffa,#f5f4f7ef);box-shadow:0 3px 13px #34324118,0 1px 3px #2825370b,inset 0 0 0 1.25px #ffffffed;pointer-events:none}
+#chaci-orchard .orchard-pop[data-locked]{pointer-events:auto;box-shadow:0 5px 18px #3432411e,0 1px 3px #2825370e,inset 0 0 0 1.25px #ffffffef}
+#chaci-orchard .orchard-pop i,#chaci-orchard .orchard-near i{width:12px;height:12px;background:var(--tint);border-radius:50%;flex:none}
+#chaci-orchard .orchard-pop-main{display:flex;flex-wrap:wrap;align-items:center;gap:2px 13px;min-width:0;text-align:left}
+#chaci-orchard strong{font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;font-weight:630;letter-spacing:-.022em;overflow-wrap:anywhere}
+#chaci-orchard .orchard-pop strong{font-size:16.5px}
+#chaci-orchard .orchard-brief{font-size:14px;font-weight:500;color:#383740;overflow-wrap:anywhere}
+#chaci-orchard .orchard-pop svg{color:#61616a}
+#chaci-orchard .orchard-read{position:absolute;z-index:5;width:min(294px,calc(100% - 20px));border-radius:23px;background:radial-gradient(ellipse 140px 93px at 10% 0%,color-mix(in srgb,var(--tint) 14%,transparent),transparent),linear-gradient(150deg,#fffffff9,#fafafced);padding:14px 17px 12px;box-shadow:0 8px 30px #29233820,0 1px 3px #28253716,inset 0 0 0 1px #ffffff;user-select:text;-webkit-user-select:text}
+#chaci-orchard .orchard-read[data-small]{padding:10px 15px}
+#chaci-orchard .orchard-read[data-small] .orchard-meaning{margin:4px 0}
+#chaci-orchard .orchard-read[data-small] .orchard-def{font-size:13px;line-height:1.32}
+#chaci-orchard .orchard-read[data-small] .orchard-near{margin-top:6px;padding-top:4px}
+#chaci-orchard .orchard-read[data-small] .orchard-near button{padding:3px 6px;min-height:32px}
+#chaci-orchard .orchard-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#chaci-orchard .orchard-head strong{min-width:0;font-size:22px;line-height:1.16}
+#chaci-orchard .orchard-delete{flex:none;margin-left:auto;margin-right:4px;gap:4px;min-height:29px;padding:0 10px;border-radius:16px;background:#ff3b300e;color:#b32324;font-size:13px;font-weight:500}
+#chaci-orchard .orchard-delete:enabled:hover{background:#ff3b301d}
+#chaci-orchard .orchard-delete:enabled:active{background:#ff3b3033}
+#chaci-orchard .orchard-delete:disabled{opacity:.45}
+#chaci-orchard .orchard-close{border-radius:50%;width:29px;height:29px;color:#484953;flex:none;background:#55576a10;margin-right:-4px}
+#chaci-orchard .orchard-pron{font-size:13px;margin-top:2px;color:var(--sub)}
+#chaci-orchard .orchard-meaning{font-size:16px;font-weight:560;margin:9px 0 5px;color:var(--deep)}
+#chaci-orchard .orchard-def{font-size:13.5px;line-height:1.5;color:#444550;margin-bottom:4px;overflow-wrap:anywhere}
+#chaci-orchard .orchard-near:not(:empty){margin-top:12px;padding-top:6px;border-top:1px solid #47485d1c}
+#chaci-orchard .orchard-near button{display:flex;justify-content:flex-start;gap:7px;width:calc(100% + 12px);margin:0 -6px;padding:5px 6px;min-height:30px;font-size:13px;border-radius:10px}
+#chaci-orchard .orchard-near button span:first-of-type{overflow-wrap:anywhere;font-size:14px;font-weight:500}
+#chaci-orchard .orchard-near button span:last-of-type{flex-shrink:0;max-width:54%;margin-left:auto;text-align:right;color:var(--sub)}
+#chaci-orchard .orchard-near i{width:8px;height:8px}
+#chaci-orchard .orchard-bottom{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:3px 16px 14px}
+#chaci-orchard .orchard-pick,#chaci-orchard .orchard-zoom{display:flex;gap:0;align-items:center;font-size:13px;font-weight:500;letter-spacing:-.01em;color:#424450;border-radius:23px;height:36px}
+#chaci-orchard .orchard-pick{position:relative;gap:8px;padding:0 13px}
+#chaci-orchard select{position:absolute;inset:0;opacity:0;width:100%;height:100%;font-size:16px;color:#22232d;background:#fff}
+#chaci-orchard .orchard-pick:focus-within{outline:2px solid #1274d8;outline-offset:2px}
+#chaci-orchard .orchard-zoom{padding:1px 2px;font-variant-numeric:tabular-nums}
+#chaci-orchard .orchard-zoom button{width:33px;height:32px;border-radius:17px}
+#chaci-orchard button.orchard-fit{width:53px}
+#chaci-orchard .orchard-zoom button:disabled{opacity:.34}
+#chaci-orchard .orchard-zoom button:enabled:hover,#chaci-orchard .orchard-pick:hover,#chaci-orchard .orchard-near button:hover,#chaci-orchard .orchard-close:hover{background-color:#2429390f}
+#chaci-orchard .orchard-status{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+@media(pointer:coarse){
+ #chaci-orchard .orchard-pick,#chaci-orchard .orchard-zoom{height:44px}
+ #chaci-orchard .orchard-zoom button{width:42px;height:42px}
+ #chaci-orchard .orchard-near button{min-height:36px}
+}
+@media(prefers-reduced-transparency:reduce){#chaci-orchard .orchard-read,#chaci-orchard .orchard-pop{background:#fff}}
+html,body{margin:0;padding:0;overflow:hidden;background:white;height:100%}
+#chaci-orchard{display:flex;flex-direction:column;height:100%;border-radius:0;box-shadow:none}
+#chaci-orchard .orchard-field{flex:1;min-height:0;height:auto}
+#chaci-orchard .orchard-bottom{padding:4px 18px 15px}
+#chaci-orchard .hotspot:not(:disabled){cursor:pointer}
+#chaci-orchard button:focus-visible{outline:2px solid #187ce8;outline-offset:1px}
+#chaci-orchard .orchard-message{position:absolute;inset:0;display:grid;place-items:center;color:var(--sub);pointer-events:none}
+#chaci-orchard .orchard-context:empty{display:none}
+#chaci-orchard .orchard-context{margin-top:12px;color:#31323a;line-height:1.43;font-size:14.5px;overflow-wrap:anywhere}
+#chaci-orchard .orchard-context p{margin:7px 0}
+#chaci-orchard .orchard-context p+p{margin-top:10px}
+#chaci-orchard .orchard-context b{color:var(--deep);font-weight:640}
+#chaci-orchard .orchard-read{overflow:auto;max-height:calc(100% - 22px);overscroll-behavior:contain;width:min(345px,calc(100% - 26px));scrollbar-width:thin}
+#chaci-orchard .orchard-head{position:sticky;top:-14px;background:#fcfcfdf7;z-index:1;padding:4px 0;border-radius:10px}
+#chaci-orchard .orchard-pick:focus-within:not(:has(:focus-visible)){outline:none}
+#chaci-orchard[data-solid] :is(.orchard-pop,.orchard-read,.orchard-zoom,.orchard-pick){background:white;backdrop-filter:none}
+@media(prefers-contrast:more){#chaci-orchard .orchard-label{color:#171717}#chaci-orchard .orchard-read{border-color:#777}}
+</style>
+<script>
+(()=>{
+'use strict'
+let words=[],gloss=[],group=[],pos=[],rad=[],edges=[],entries=[],details=[]
+let ids=[],adj=[],cross=[],main=[],tones=[],sortOrder=[]
+let hint=-1,hasData=false,reduced=false
+let burst=0,growing=new Set(),growth=1
+const notify=(action,word='')=>window.webkit.messageHandlers.wordMap.postMessage({action,word})
+const systemMotion=matchMedia('(prefers-reduced-motion: reduce)')
+const motion={get matches(){return reduced||systemMotion.matches}}
+const root=document.getElementById('chaci-orchard'),q=s=>root.querySelector(s)
+const area=q('.orchard-field'),cv=q('canvas'),ctx=cv.getContext('2d'),labs=q('.orchard-names'),tip=q('.orchard-pop'),panel=q('.orchard-read')
+const picker=q('select'),more=q('.orchard-in'),less=q('.orchard-out'),fit=q('.orchard-fit'),close=q('.orchard-close')
+const removeButton=q('.orchard-delete')
+let deletionTarget=''
+window.setDeletionTarget=name=>{
+ deletionTarget=name
+ removeButton.disabled=!expanded||!valid(pinned)||words[pinned]!==name
+}
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
+const valid=i=>Number.isInteger(i)&&i>=0&&i<words.length
+const sq=x=>x*x
+const smooth=t=>(t=clamp(t,0,1),t*t*(3-2*t))
+const palette=[[342,81,59],[185,80,39],[262,75,63],[33,91,51],[221,86,59],[148,68,38],[201,83,48],[297,56,58],[93,55,41],[49,79,44],[168,74,33],[11,87,58],[319,58,45],[221,20,57]]
+const mixHue=(a,b,k)=>[a[0]+((b[0]-a[0]+540)%360-180)*k,a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k]
+const hs=(a,l=a[2],alpha=1)=>'hsla('+a[0]+','+a[1]+'%,'+l+'%,'+alpha+')'
+const tint=i=>hs(tones[i]),deep=i=>hs(tones[i],group[i]===13?32:29)
+function colorize(el,i){el.style.setProperty('--tint',tint(i));el.style.setProperty('--deep',deep(i))}
+let W=0,H=0,DPR=1,small=false,unit=1,scale=1,panX=0,panY=0,base=[],P=[],R=[],labels=[]
+let pinned=-1,peek=-1,chosen=-1,expanded=false,drag=null,gesture=null
+let frame=0,intro=false,animating=false,transition=null,tipBox=null,activeAnim=null
+const contacts=new Map()
+let lastSent=''
+function save(){
+ if(valid(pinned)&&!visible(pinned,-1)&&!animating){
+   dismiss();pinned=peek=-1;sync()
+ }
+ const name=words[pinned]||''
+ if(name!==lastSent){
+   lastSent=name
+   notify('select',name)
+ }
+}
+const contains=(x,y,r,p=0)=>x>=r.x-p&&x<=r.x+r.w+p&&y>=r.y-p&&y<=r.y+r.h+p
+const hitBox=(a,b,p=0)=>a.x+a.w+p>b.x&&a.x<b.x+b.w+p&&a.y+a.h+p>b.y&&a.y<b.y+b.h+p
+const visible=(i,p=0)=>valid(i)&&P[i][0]>-p&&P[i][1]>-p&&P[i][0]<W+p&&P[i][1]<H+p
+function size(i){return rad[i]*unit*Math.pow(scale,.70)}
+function axis(x,y){return [(x-W*.5)*scale+W*.5+panX,(y-H*.5)*scale+H*.5+panY]}
+function limit(){
+ const x=W*(scale-1)/2,y=H*(scale-1)/2
+ panX=clamp(panX,-x,x);panY=clamp(panY,-y,y)
+}
+const tau=Math.PI*2
+
+const stamps=new Map()
+function stamp(i,highlight,sz){
+ const id=(cross[i].length?i+14:group[i])+'-'+highlight+'-'+sz
+ if(stamps.has(id))return stamps.get(id)
+ const c=document.createElement('canvas'),s=c.getContext('2d'),t=tones[i]
+ const n=sz?160:76
+ c.width=c.height=n
+ s.translate(n/2,n/2);s.scale(n/4,n/4)
+ const circle=(r)=>{s.beginPath();s.arc(0,0,r,0,tau)}
+ const shade=s.createRadialGradient(0,.17,.57,0,.17,1.78)
+ shade.addColorStop(0,hs(t,t[2]*.56,.16));shade.addColorStop(.48,hs(t,t[2]*.61,.075));shade.addColorStop(1,hs(t,t[2],0))
+ s.fillStyle=shade;s.fillRect(-2,-2,4,4)
+ circle(1);s.fillStyle='#fff';s.fill()
+ const fill=s.createLinearGradient(-.75,-1,.56,1)
+ const a=(highlight?.54:sz?.348:.416)*(group[i]===13?.68:1)
+ fill.addColorStop(0,hs(t,t[2]+4,a*.87))
+ fill.addColorStop(.54,hs(t,t[2],a))
+ fill.addColorStop(1,hs(t,t[2]-2,a*1.11))
+ s.fillStyle=fill;s.fill()
+ const border=s.createLinearGradient(0,-1,0,1)
+ border.addColorStop(0,hs(t,t[2]*.8,.34));border.addColorStop(.55,hs(t,t[2]*.68,.51));border.addColorStop(1,hs(t,t[2]*.87,.29))
+ s.strokeStyle=border;s.lineWidth=sz?.054:.115;circle(1-s.lineWidth*.5);s.stroke()
+ const spec=s.createLinearGradient(-.23,-.93,.26,.95)
+ spec.addColorStop(0,'#ffffffee');spec.addColorStop(.31,'#ffffff72');spec.addColorStop(.63,'#ffffff55');spec.addColorStop(1,'#ffffffd6')
+ s.lineWidth=sz?.086:.14;circle(sz?.902:.835);s.strokeStyle=spec;s.stroke()
+ stamps.set(id,c);return c
+}
+function paint(){
+ ctx.clearRect(0,0,W,H)
+ const on=valid(chosen),near=on?adj[chosen]:[],edgeScale=Math.min(1.65,Math.sqrt(scale))
+ const rr=R.map((r,i)=>r*(growing.has(i)?growth:1)*(chosen===i?1.28:near.includes(i)?1.12:1))
+ for(let pass=0;pass<=(on?1:0);pass++){
+  for(const [i,j] of edges){
+   const hot=chosen===i||chosen===j
+   if(+hot!==pass)continue
+   let [x,y]=P[i],[u,v]=P[j]
+   if(Math.max(x,u)<0||Math.min(x,u)>W||Math.max(y,v)<0||Math.min(y,v)>H)continue
+   const d=Math.hypot(x-u,y-v)
+   if(d<rr[i]+rr[j]+.25)continue
+   const dx=(u-x)/d,dy=(v-y)/d
+   x+=rr[i]*dx;y+=rr[i]*dy;u-=rr[j]*dx;v-=rr[j]*dy
+   const bridge=group[i]!==group[j]
+   if(bridge){
+    const grad=ctx.createLinearGradient(x,y,u,v)
+    for(let k=0;k<=8;k++){
+     const t=k/8,m=mixHue(tones[i],tones[j],smooth(t))
+     grad.addColorStop(t,hs(m,m[2]+Math.sin(t*Math.PI)*5,1-.17*Math.sin(t*Math.PI)))
+    }
+    ctx.strokeStyle=grad
+   }else ctx.strokeStyle=hs(tones[i],tones[i][2]*.91)
+   ctx.globalAlpha=hot?.82:(on?.62:1)*(bridge?.54:.37)
+   if(growing.has(i)||growing.has(j))ctx.globalAlpha*=growth
+   ctx.lineWidth=hot?1.72*edgeScale:(bridge?1.17:1.05)*edgeScale
+   ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke()
+  }
+ }
+ ctx.globalAlpha=1;ctx.globalCompositeOperation='destination-out';ctx.fillStyle='#000'
+ ctx.beginPath()
+ for(let i=0;i<words.length;i++)if(visible(i,rr[i]+1)){
+   const [x,y]=P[i],r=rr[i]+.1
+   ctx.moveTo(x+r,y);ctx.arc(x,y,r,0,tau)
+ }
+ ctx.fill()
+ if(expanded){
+  ctx.beginPath();ctx.roundRect(panel.offsetLeft,panel.offsetTop,panel.offsetWidth,panel.offsetHeight,23);ctx.fill()
+ }
+ if(tipBox&&!tip.hidden){
+   const {x,y,w,h}=tipBox
+   ctx.beginPath();ctx.roundRect(x,y,w,h,Math.min(26,h/2));ctx.fill()
+ }
+ ctx.globalCompositeOperation='source-over'
+ for(let i=0;i<words.length;i++)if(visible(i,rr[i]*2)){
+  const [x,y]=P[i],r=rr[i],hot=chosen===i||near.includes(i)
+  ctx.globalAlpha=1
+  ctx.beginPath();ctx.arc(x,y,r,0,tau);ctx.fillStyle='#fff';ctx.fill()
+  ctx.globalAlpha=on&&!hot?.78:1
+  ctx.drawImage(stamp(i,hot,r>10),x-2*r,y-2*r,r*4,r*4)
+  if(i===chosen||(i===hint&&!valid(chosen))){
+    ctx.globalAlpha=.9;ctx.strokeStyle=tint(i);ctx.lineWidth=1.35
+    ctx.beginPath();ctx.arc(x,y,r+2.35,0,tau);ctx.stroke()
+  }
+ }
+ ctx.globalAlpha=1
+}
+function boxPos(i,w,h,kind){
+ const [x,y]=P[i],m=kind===1?8:kind===2?10:3,d=R[i]*(kind?1.3:1)+m
+ const choices=kind?[[1,0],[-1,0],[0,-1],[0,1],[1,1],[-1,1],[1,-1],[-1,-1]]:[[0,1],[0,-1],[1,0],[-1,0],[1,-1],[-1,-1],[-1,1],[1,1]]
+ const min=kind?8:5
+ let best=null,loss=Infinity
+ for(let a=0;a<choices.length;a++){
+  const [u,v]=choices[a],off=u*v?.70:1
+  const l=x-w/2+u*(w/2+d*off),t=y-h/2+v*(h/2+d*off)
+  const r={x:clamp(l,min,W-min-w),y:clamp(t,min,H-min-h),w,h}
+  if(contains(x,y,r,kind===2?0:d*.5))continue
+  let cost=Math.abs(l-r.x)+Math.abs(t-r.y)+a*(kind?.6:.17)
+  if(!kind&&cost>5)continue
+  for(const b of labels)if(b.i!==i&&hitBox(r,b,kind?1:7))cost+=kind?3.8:50
+  if(cost>=loss)continue
+  for(let j=0;j<words.length;j++){
+    if(i===j)continue
+    const [a,b]=P[j]
+    if(contains(a,b,r,R[j]+1)){
+      if(!kind){cost=500;break}
+      cost+=adj[i].includes(j)?11:1
+    }
+  }
+  if(cost<loss){best=r;loss=cost}
+ }
+ if(kind)return best||{x:clamp(x-w/2,8,W-8-w),y:clamp(y>H/2?y-d-h:y+d,8,H-8-h),w,h}
+ return loss<6?best:null
+}
+function markLabels(){
+ labs.replaceChildren();labels=[]
+ const f=clamp((small?11.6:13.2)+Math.log2(scale)*1.55,11.5,18)
+ const max=Math.round((small?Math.max(6,W/51):W/55)*Math.pow(scale,.52))
+ const groups=new Set()
+ ctx.font='500 '+f+'px -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif'
+ const used=new Set()
+ for(let pass=0;pass<2;pass++)for(const i of sortOrder){
+   if(labels.length>=max)return
+   if(used.has(i)||!visible(i,-2)||(!pass&&(groups.has(group[i])||group[i]===13)))continue
+   const w=Math.ceil(ctx.measureText(words[i]).width)+7,h=Math.round(f+6)
+   const place=boxPos(i,w,h,0)
+   if(!place)continue
+   const b=document.createElement('button')
+   b.className='orchard-label hotspot';b.type='button';b.lang='en';b.textContent=words[i]
+   b.setAttribute('aria-label',words[i]+'，'+gloss[i])
+   Object.assign(b.style,{left:place.x+'px',top:place.y+'px',width:w+'px',height:h+'px',fontSize:f+'px'})
+   colorize(b,i)
+   b.onpointerenter=e=>{if(e.pointerType!=='touch'&&!valid(pinned))hover(i)}
+   b.onpointerleave=()=>{if(!valid(pinned))hover(-1)}
+   b.onfocus=()=>{if(b.matches(':focus-visible')&&!valid(pinned))hover(i)}
+   b.onblur=()=>{if(!valid(pinned))hover(-1)}
+   b.onclick=()=>{if(i===pinned)inspect();else lock(i)}
+   b.ondblclick=e=>e.stopPropagation()
+   labs.appendChild(b);labels.push({...place,b,i})
+   groups.add(group[i]);used.add(i)
+ }
+}
+function dismiss(){
+ expanded=false;panel.hidden=true;tip.setAttribute('aria-expanded','false')
+}
+function changeTip(){
+ const i=chosen,last=tip.dataset.index
+ tipBox=null;tip.hidden=expanded||!visible(i)
+ if(tip.hidden){tip.dataset.index=''}
+ else {
+  tip.dataset.index=String(i)
+  tip.toggleAttribute('data-locked',i===pinned)
+  tip.setAttribute('aria-label','查看 '+words[i]+' 的详细释义')
+  colorize(tip,i)
+  if(last!==String(i)){
+   tip.querySelector('strong').textContent=words[i]
+   q('.orchard-brief').textContent=gloss[i]
+  }
+  const w=tip.offsetWidth,h=tip.offsetHeight
+  let r=boxPos(i,w,h,1),[x,y]=P[i]
+  if(scale>=2.25&&i===pinned&&h<=46&&R[i]<16){
+   const left=x-21,top=y-h/2
+   if(left>5&&left+w<W-5&&top>5&&top+h<H-5)r={x:left,y:top,w,h}
+  }
+  tip.style.left=r.x+'px';tip.style.top=r.y+'px'
+  tipBox=r
+  if(last!==String(i)&&!motion.matches&&!animating){
+   activeAnim?.cancel()
+   tip.style.transformOrigin=clamp(x-r.x,0,w)+'px '+clamp(y-r.y,0,h)+'px'
+   activeAnim=tip.animate([{transform:'scale(.86,.93)'},{transform:'scale(1.01,1.01)',offset:.74},{transform:'scale(1)'}],{duration:163,easing:'cubic-bezier(.19,.76,.24,1)'})
+  }
+ }
+ const cover=expanded?{x:panel.offsetLeft,y:panel.offsetTop,w:panel.offsetWidth,h:panel.offsetHeight}:tipBox
+ for(const b of labels){
+   b.b.toggleAttribute('data-near',valid(i)&&adj[i].includes(b.i))
+   b.b.toggleAttribute('data-away',valid(i)&&i!==b.i&&!adj[i].includes(b.i))
+   b.b.toggleAttribute('data-covered',!!(cover&&hitBox(cover,b,2)&&b.i!==i))
+   b.b.style.opacity=b.i===i&&valid(pinned)?'0':'';b.b.style.pointerEvents=b.i===i&&valid(pinned)?'none':''
+   b.b.setAttribute('aria-pressed',String(b.i===pinned))
+ }
+}
+function sync(){
+ chosen=valid(pinned)?pinned:peek
+ changeTip()
+ paint()
+}
+function hover(i){
+ if(expanded||drag||gesture||animating||intro||pinned!==-1||peek===i)return
+ peek=i;sync()
+}
+function lock(i){
+ settle();dismiss();pinned=i;hint=-1;peek=-1;sync()
+ q('.orchard-status').textContent=valid(i)?words[i]+'，'+gloss[i]:''
+ save()
+}
+function inspect(restoring=false){
+ if(!valid(chosen))return
+ if(chosen!==pinned)lock(chosen)
+ const i=pinned
+ expanded=true
+ colorize(panel,i)
+ q('.orchard-head strong').textContent=words[i]
+ removeButton.setAttribute('aria-label','删除「'+words[i]+'」')
+ removeButton.title='从生词本删除「'+words[i]+'」及其原文记录，可撤销'
+ window.setDeletionTarget(deletionTarget)
+ const [pron,defs]=entries[i]
+ q('.orchard-pron').textContent=pron?'/'+pron+'/':''
+ q('.orchard-meaning').textContent=gloss[i]
+ const lines=q('.orchard-def');lines.replaceChildren()
+ for(const line of defs){
+  if(line.replace(/^[a-z]+[.] */,'')===gloss[i])continue
+  const el=document.createElement('div');el.textContent=line;lines.appendChild(el)
+ }
+ const sentences=q('.orchard-context');sentences.replaceChildren()
+ const entry=details[i]
+ const excerpts=entry.contexts.length?entry.contexts:(entry.example?[entry.example]:[])
+ for(const [offset,text] of excerpts.entries()){
+   const p=document.createElement('p')
+   p.lang='en'
+   const marked=new Set(entry.parts[offset]||[])
+   const spellings=new Set([words[i],...(entry.forms[offset]||[])].map(value=>value.toLowerCase()))
+   const pattern=/[A-Za-z]+(?:['’‐‑-][A-Za-z]+)*/g
+   let start=0,k=0
+   for(const m of text.matchAll(pattern)){
+     const show=marked.size?marked.has(k):spellings.has(m[0].toLowerCase())
+     k++
+     if(!show)continue
+     const b=document.createElement('b')
+     b.textContent=m[0]
+     p.append(text.slice(start,m.index),b)
+     start=m.index+m[0].length
+   }
+   p.append(text.slice(start))
+   sentences.append(p)
+ }
+ const list=q('.orchard-near');list.replaceChildren()
+ for(const j of adj[i]){
+  const b=document.createElement('button'),dot=document.createElement('i'),en=document.createElement('span'),cn=document.createElement('span')
+  b.type='button';b.className='hotspot';en.lang='en';en.textContent=words[j];cn.textContent=gloss[j]
+  colorize(b,j);b.append(dot,en,cn)
+  b.onclick=()=>{if(!visible(j,-18))goTo(j);else lock(j)}
+  list.appendChild(b)
+ }
+ panel.hidden=false;panel.scrollTop=0;tip.setAttribute('aria-expanded','true')
+ panel.removeAttribute('data-small')
+ if(panel.offsetHeight>H-20)panel.setAttribute('data-small','')
+ const r=boxPos(i,panel.offsetWidth,panel.offsetHeight,2)
+ panel.style.left=r.x+'px';panel.style.top=r.y+'px'
+ sync();if(restoring!==true){close.focus({preventScroll:true});save()}
+}
+function back(){
+ dismiss();sync();if(!tip.hidden)tip.focus({preventScroll:true});save()
+}
+tip.onclick=inspect;close.onclick=back
+removeButton.onclick=()=>{
+ if(!expanded||panel.hidden||removeButton.disabled||!valid(pinned)||words[pinned]!==deletionTarget)return
+ removeButton.disabled=true
+ notify('delete',words[pinned])
+}
+
+function project(){
+ limit()
+ P=base.map(p=>axis(...p));R=ids.map(size)
+ more.disabled=scale>=9;less.disabled=scale<=1
+ fit.textContent=Math.round(scale*100)+'%'
+ cv.style.touchAction=scale>1?'none':'pan-y'
+}
+function refresh(){
+ animating=false;intro=false
+ project();markLabels();labs.hidden=false;labs.style.opacity="";sync()
+}
+function settle(){
+ if(!animating&&!intro)return
+ cancelAnimationFrame(frame);frame=0;transition=null;refresh()
+}
+function enter(){
+ if(!words.length||motion.matches||valid(pinned)||scale!==1){refresh();return}
+ intro=true;labs.hidden=true;tip.hidden=true;tipBox=null
+ let start=-1
+ const cx=W*.5,cy=H*.49
+ const anchor=palette.map((_,k)=>{
+   let ids2=ids.filter(i=>group[i]===k)
+   if(!ids2.length)return [cx,cy]
+   return [0,1].map(c=>ids2.reduce((a,i)=>a+base[i][c],0)/ids2.length)
+ })
+ const seed=ids.map((i)=>{
+   let a=i*2.399963,b=Math.sqrt((i*53%379)/379),u=Math.cos(a),v=Math.sin(a)
+   return [u*b,v*b,Math.sin(i*7.1),Math.cos(i*3.7)]
+ })
+ function step(now){
+  if(start<0)start=now
+  const t=(now-start)/1000
+  if(t>=1.75){refresh();return}
+  P=base.map(([x,y],i)=>{
+   const k=group[i],a=seed[i],g=anchor[k],s=1+.073*Math.sin(13*k)+a[2]*.055
+   const f=t*s,move=1-.876*Math.exp(-6.95*f)*(Math.cos(6.85*f)+1.01*Math.sin(6.85*f)),local=1-.76*Math.exp(-4.6*f)*(1+4.05*f)
+   const jitter=Math.exp(-3.9*t)*(.68+.32*Math.cos(t*6))
+   const fx=k===13?x:g[0],fy=k===13?y:g[1]
+   const xx=cx+(fx-cx)*move+(x-fx)*local+(a[0]*.139+a[3]*.035*Math.sin(8*t))*W*jitter
+   const yy=cy+(fy-cy)*move+(y-fy)*local+(a[1]*.15+a[2]*.04*Math.sin(9*t))*H*jitter
+   const end=smooth((t-1.13)/.62)
+   return [xx+(x-xx)*end,yy+(y-yy)*end]
+  })
+  R=ids.map(i=>size(i)*(.47+.53*smooth(t/.4)))
+  if(t>1.18&&labs.hidden){markLabels();labs.hidden=false;labs.style.opacity='0'}
+  if(t>1.18)labs.style.opacity=String(smooth((t-1.18)/.36))
+  paint()
+  frame=requestAnimationFrame(step)
+ }
+ frame=requestAnimationFrame(step)
+}
+function fly(z,x,y,immediate=false){
+ if(intro)settle()
+ dismiss();peek=-1;cancelAnimationFrame(frame)
+ z=clamp(z,1,9)
+ const tx=clamp(x,-(z-1)*W/2,(z-1)*W/2),ty=clamp(y,-(z-1)*H/2,(z-1)*H/2)
+ if(immediate||motion.matches||Math.abs(z-scale)+Math.abs(tx-panX)+Math.abs(ty-panY)<.01){
+   scale=z;panX=tx;panY=ty;refresh();save();return
+ }
+ const from=[scale,panX,panY]
+ animating=true;labs.hidden=true;tip.hidden=true;tipBox=null;chosen=pinned
+ transition={z,x:tx,y:ty}
+ const start=performance.now(),dur=clamp(190+Math.abs(scale-z)*58,190,440)
+ function step(now){
+   const p=clamp((now-start)/dur,0,1),s=1-Math.pow(1-p,3)
+   scale=from[0]+s*(z-from[0]);panX=from[1]+s*(tx-from[1]);panY=from[2]+s*(ty-from[2])
+   if(p>=1){scale=z;panX=tx;panY=ty;transition=null;refresh();save();return}
+   project();paint();frame=requestAnimationFrame(step)
+ }
+ frame=requestAnimationFrame(step)
+}
+function zoomBy(mult,x,y,immediate=false){
+ if(intro)settle()
+ if(x===undefined){[x,y]=visible(pinned)?P[pinned]:[W/2,H/2]}
+ const z=clamp((transition?.z??scale)*mult,1,9)
+ fly(z,(x-W/2)-(x-W/2-panX)*z/scale,(y-H/2)-(y-H/2-panY)*z/scale,immediate)
+}
+function goTo(i){
+ if(!valid(i))return
+ settle();dismiss();peek=-1;pinned=i;hint=-1
+ const z=Math.max(scale,small?6:4.5)
+ q('.orchard-status').textContent=words[i]+'，'+gloss[i]
+ fly(z,(W/2-base[i][0])*z,(H/2-base[i][1])*z)
+}
+function reset(){
+ dismiss();peek=-1;pinned=-1;hint=-1;save();fly(1,0,0)
+}
+picker.onchange=()=>{const v=picker.value;picker.selectedIndex=0;picker.blur();if(v!=='')goTo(+v);else reset()}
+more.onclick=()=>zoomBy(1.52);less.onclick=()=>zoomBy(1/1.52)
+fit.onclick=()=>{
+ if(scale===1&&!valid(pinned)&&!motion.matches&&!animating&&words.length){
+  settle();peek=chosen=-1;cv.classList.remove('hotspot');enter()
+ }else reset()
+}
+function xy(e){const a=cv.getBoundingClientRect();return [(e.clientX-a.left)*W/a.width,(e.clientY-a.top)*H/a.height]}
+function pick(point,touch=false){
+ const [x,y]=point
+ let best=-1,d=Infinity
+ for(const i of ids){
+   const r=Math.max(touch?20:8,R[i]+(touch?8:3))
+   const q=sq(P[i][0]-x)+sq(P[i][1]-y)
+   if(q<d&&q<=r*r){d=q;best=i}
+ }
+ return best
+}
+function two(){
+ const [[x,y],[a,b]]=Array.from(contacts.values())
+ return [(x+a)/2,(y+b)/2,Math.max(12,Math.hypot(x-a,y-b))]
+}
+cv.onpointerdown=e=>{
+ if(e.button!==0||!hasData||!P.length)return
+ const pt=xy(e),was=pick(pt,e.pointerType==='touch')
+ settle()
+ contacts.set(e.pointerId,pt);cv.setPointerCapture(e.pointerId)
+ if(contacts.size===2){
+   const [x,y,d]=two()
+   gesture={x:x-W/2-panX,y:y-H/2-panY,z:scale,d}
+   drag=null;dismiss();peek=-1;labs.hidden=true;tip.hidden=true;tipBox=null
+   return
+ }
+ if(contacts.size>2)return
+ drag={id:e.pointerId,x:pt[0],y:pt[1],px:panX,py:panY,moved:false,hit:was}
+}
+cv.onpointermove=e=>{
+ if(contacts.has(e.pointerId))contacts.set(e.pointerId,xy(e))
+ if(gesture&&contacts.size>=2){
+   const [x,y,d]=two()
+   scale=clamp(gesture.z*d/gesture.d,1,9)
+   panX=x-W/2-gesture.x*scale/gesture.z;panY=y-H/2-gesture.y*scale/gesture.z
+   project();paint();return
+ }
+ if(drag){
+   if(drag.id!==e.pointerId)return
+   const [x,y]=xy(e),dx=x-drag.x,dy=y-drag.y
+   if(scale>1&&(drag.moved||Math.hypot(dx,dy)>4)){
+    if(!drag.moved){drag.moved=true;dismiss();peek=-1;chosen=pinned;tip.hidden=true;tipBox=null;labs.hidden=true}
+    cv.style.cursor='grabbing'
+    panX=drag.px+dx;panY=drag.py+dy;project();paint()
+   }
+   return
+ }
+ if(e.pointerType==='touch'||intro||animating||!hasData||!P.length)return
+ const v=pick(xy(e))
+ cv.classList.toggle('hotspot',valid(v))
+ cv.style.cursor=v<0&&scale>1?'grab':''
+ hover(v)
+}
+function release(e){
+ if(!contacts.has(e.pointerId))return
+ contacts.delete(e.pointerId)
+ if(gesture){
+   if(contacts.size<2){gesture=null;drag=null;refresh();save()}
+   return
+ }
+ if(!drag||drag.id!==e.pointerId)return
+ const d=drag;drag=null;cv.style.cursor=''
+ if(d.moved||e.type!=='pointerup'){refresh();save();return}
+ if(expanded){if(valid(d.hit)&&d.hit!==pinned)lock(d.hit);else back();return}
+ if(d.hit===pinned&&valid(pinned)){inspect();return}
+ lock(d.hit)
+}
+cv.onpointerup=cv.onlostpointercapture=cv.onpointercancel=release
+cv.onpointerleave=()=>{if(!drag)hover(-1)}
+cv.ondblclick=e=>{
+ if(expanded||valid(pinned))return
+ zoomBy(1.95,...xy(e))
+}
+cv.addEventListener('wheel',e=>{
+ e.preventDefault()
+ if(!words.length)return
+ if(e.ctrlKey||e.metaKey||e.altKey||Math.abs(e.deltaY)>=30||scale<=1){
+   zoomBy(Math.exp(-clamp(e.deltaY,-100,100)*.007),...xy(e),true)
+ }else{
+   fly(scale,panX-e.deltaX,panY-e.deltaY,true)
+ }
+},{passive:false})
+let pinchScale=1
+cv.addEventListener('gesturestart',e=>{e.preventDefault();pinchScale=scale})
+cv.addEventListener('gesturechange',e=>{
+ e.preventDefault()
+ zoomBy(e.scale*pinchScale/scale,...xy(e),true)
+})
+window.exitLevel=()=>{
+ if(expanded)back()
+ else if(valid(pinned))lock(-1)
+ else if(scale>1)reset()
+ else notify('exit')
+}
+document.addEventListener('keydown',e=>{
+ if(!root.contains(e.target)&&e.target!==document.body&&e.target!==document.documentElement)return
+ if(e.key==='Escape'){
+  e.preventDefault();e.stopPropagation()
+  window.exitLevel()
+  return
+ }
+ if(e.target===picker||e.ctrlKey||e.metaKey||e.altKey)return
+ if(e.key==='='||e.key==='+'){e.preventDefault();zoomBy(1.5)}
+ if(e.key==='-'){e.preventDefault();zoomBy(1/1.5)}
+ if(e.key==='0'){e.preventDefault();reset()}
+ if((e.key==='Enter'||e.key===' ')&&!expanded&&e.target.tagName!=='BUTTON'){
+  e.preventDefault()
+  if(valid(pinned))inspect()
+  else if(valid(hint))lock(hint)
+ }
+ if(e.key.startsWith('Arrow')&&!expanded){
+  e.preventDefault();settle()
+  const axis=e.key==='ArrowUp'||e.key==='ArrowDown'?1:0,dir=e.key==='ArrowUp'||e.key==='ArrowLeft'?-1:1
+  const o=valid(chosen)?P[chosen]:(valid(hint)?P[hint]:[W/2,H/2])
+  let best=-1,d=Infinity
+  for(const i of ids){const a=dir*(P[i][axis]-o[axis]),b=Math.abs(P[i][1-axis]-o[1-axis])
+    if(a<=0)continue
+    const cost=Math.hypot(a,b)+1.6*b+b*b/a
+    if(cost<d){best=i;d=cost}
+  }
+  if(valid(best)){if(!visible(best,-18))goTo(best);else lock(best)}
+ }
+})
+
+function resize(force=false){
+ const w=area.clientWidth,h=area.clientHeight
+ if(!hasData||!w||!h||(!force&&W===w&&H===h))return
+ const first=!W,oldW=W,oldH=H,oldSmall=small
+ if(!first)settle()
+ W=w;H=h;small=W/H<.88
+ if(!first){
+   if(oldSmall!==small){const temp=panX;panX=panY/oldH*W;panY=temp/oldW*H}
+   else {panX=panX/oldW*W;panY=panY/oldH*H}
+ }
+ DPR=clamp(devicePixelRatio||1,1.5,3)
+ const pw=Math.round(W*DPR),ph=Math.round(H*DPR)
+ if(cv.width!==pw||cv.height!==ph){
+   cv.width=pw;cv.height=ph;ctx.setTransform(pw/W,0,0,ph/H,0,0)
+ }
+ const dw=small?685:1000,dh=small?1000:685
+ const ratio=Math.min((W-26)/dw,(H-26)/dh)
+ const spanX=Math.min(W-26,ratio*dw*1.4),spanY=Math.min(H-26,ratio*dh*1.35)
+ unit=clamp(ratio*1.18,.25,1.68)
+ base=pos.map(([x,y])=>[(W-spanX)/2+spanX*(small?y:x)/dw,(H-spanY)/2+spanY*(small?x:y)/dh])
+ // Make a new book readable even with just a few words, without moving a zoomed view.
+ if(words.length>0&&words.length<=16){
+   const X=base.map(p=>p[0]),Y=base.map(p=>p[1])
+   const cx=(Math.min(...X)+Math.max(...X))/2,cy=(Math.min(...Y)+Math.max(...Y))/2
+   const zoom=Math.max(.5,Math.min(3,(W-104)/Math.max(1,Math.max(...X)-Math.min(...X)),(H-80)/Math.max(1,Math.max(...Y)-Math.min(...Y))))
+   base=base.map(([x,y])=>[W/2+(x-cx)*zoom,H/2+(y-cy)*zoom])
+   unit*=Math.max(1,Math.min(zoom,1.8))
+ }
+ const wasOpen=expanded,scroll=panel.scrollTop
+ project()
+ if(first)enter()
+ else {
+  dismiss();refresh()
+  if(wasOpen&&visible(pinned)){inspect(true);panel.scrollTop=scroll}
+  save()
+ }
+}
+function populatePicker(){
+ const count=words.length+' 个词'
+ q('.orchard-pick span').textContent=count
+ const items=document.createDocumentFragment()
+ items.append(new Option(count,''))
+ for(const i of ids.slice().sort((a,b)=>words[a].localeCompare(words[b],'en')))items.append(new Option(words[i],String(i)))
+ picker.replaceChildren(items)
+ picker.disabled=!words.length
+ root.setAttribute('aria-label','生词图谱，'+count)
+}
+window.updateMap=(snapshot,selected,reduceMotion,reduceTransparency)=>{
+ reduced=reduceMotion
+ root.toggleAttribute('data-solid',reduceTransparency)
+ const first=!hasData
+ const latest=snapshot.nodes
+ const prev=details
+ const tipName=words[pinned],hintName=words[hint],peekName=words[peek]
+ let identical=!first&&latest.length===words.length&&latest.every((n,i)=>
+   n.word===words[i]&&n.group===group[i]&&n.x===pos[i][0]&&n.y===pos[i][1]&&n.gloss===gloss[i])
+ details=latest
+ entries=details.map(n=>[n.phonetic,n.definition.split(/\r?\n/).filter(Boolean)])
+ if(identical){
+   if(expanded&&valid(pinned)&&JSON.stringify(prev[pinned])!==JSON.stringify(latest[pinned])){
+     const offset=panel.scrollTop
+     inspect(true);panel.scrollTop=offset
+   }
+   return words.length
+ }
+ if(!first)settle()
+ const previousWords=new Set(words)
+ contacts.clear();drag=gesture=null
+ words=latest.map(n=>n.word)
+ group=latest.map(n=>n.group)
+ gloss=latest.map(n=>n.gloss)
+ rad=latest.map(n=>n.radius)
+ pos=latest.map(n=>[n.x,n.y])
+ edges=snapshot.links
+ ids=words.map((w,i)=>i),adj=ids.map(()=>[]),cross=ids.map(()=>[])
+ for(const [i,j] of edges){adj[i].push(j);adj[j].push(i);if(group[i]!==group[j]){cross[i].push(j);cross[j].push(i)}}
+ main=ids.map(i=>palette[group[i]]),tones=ids.map(i=>cross[i].reduce((a,j)=>mixHue(a,main[j],.075/cross[i].length),main[i]))
+ sortOrder=ids.slice().sort((a,b)=>adj[b].length-adj[a].length||rad[b]-rad[a]||words[a].localeCompare(words[b],'en'))
+ stamps.clear()
+ populatePicker()
+ const message=q('.orchard-message')
+ message.hidden=words.length>0
+ message.textContent=words.length?'':'复制英文，按 ⌥D 查词，收录的词会出现在这里。'
+ if(!words.length){scale=1;panX=panY=0}
+ tip.dataset.index=''
+ pinned=words.indexOf(tipName);hint=words.indexOf(first?selected:hintName)
+ if(tipName&&!valid(pinned))q('.orchard-status').textContent='已删除「'+tipName+'」，可在工具栏撤销'
+ peek=words.indexOf(peekName);chosen=valid(pinned)?pinned:peek
+ if(expanded&&!valid(pinned))dismiss()
+ hasData=true
+ cancelAnimationFrame(burst)
+ growing=new Set(first||motion.matches?[]:ids.filter(i=>!previousWords.has(words[i])))
+ growth=growing.size ? .15 : 1
+ resize(true)
+ if(growing.size){
+   const began=performance.now()
+   function grow(now){
+    growth=.15+.85*smooth((now-began)/310)
+    paint()
+    if(growth<1)burst=requestAnimationFrame(grow)
+    else growing.clear()
+   }
+   burst=requestAnimationFrame(grow)
+ }
+ return words.length
+}
+systemMotion.addEventListener?.('change',()=>{if(motion.matches)settle()})
+new ResizeObserver(()=>resize()).observe(area)
+notify('ready')
+})()
+</script>
+</body></html>

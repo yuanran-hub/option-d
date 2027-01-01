@@ -1,10 +1,22 @@
 import AppKit
 import SwiftUI
+import WebKit
+
+private extension NSView {
+    var vocabularyWebView: WKWebView? {
+        if let web = self as? WKWebView { return web }
+        for child in subviews {
+            if let web = child.vocabularyWebView { return web }
+        }
+        return nil
+    }
+}
 
 final class BookDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     private static var writes = 0
     private static var quitting = false
     private var keys: Any?
+    var mapVisible = false
     @Published private(set) var spaceHeld = false
     @Published var pointerHeld = false
     var showsMeaning: Bool { spaceHeld || pointerHeld }
@@ -34,8 +46,23 @@ final class BookDelegate: NSObject, NSApplicationDelegate, ObservableObject {
               RunLoop.current.currentMode != .eventTracking,
               event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty else { return event }
         let editor = window.firstResponder as? NSTextView
+        if mapVisible {
+            // The map owns its navigation. Don't let review shortcuts move a hidden list,
+            // or AppKit close the reader before the map has dismissed its detail panel.
+            if event.keyCode == 53, editor?.hasMarkedText() != true {
+                if !event.isARepeat { NotificationCenter.default.post(name: .bookMapEscape, object: nil) }
+                return nil
+            }
+            if [49, 123, 124, 125, 126].contains(event.keyCode), editor?.isEditable != true,
+               let web = window.contentView?.vocabularyWebView,
+               (window.firstResponder as? NSView)?.isDescendant(of: web) != true {
+                window.makeFirstResponder(web)
+            }
+            return event
+        }
         switch event.keyCode {
         case 53 where editor?.hasMarkedText() != true:
+            guard !event.isARepeat else { return nil }
             cancelHold()
             window.performClose(nil)
             return nil

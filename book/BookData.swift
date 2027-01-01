@@ -121,6 +121,7 @@ final class BookShuffle {
 }
 
 struct BookIndex {
+    let snapshotID = UUID()
     var words: [BookWord] = []
     var passages: [Passage] = []
     var byWord: [String: BookWord] = [:]

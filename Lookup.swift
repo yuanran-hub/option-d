@@ -119,6 +119,9 @@ final class LookupProvider: NSObject, NSApplicationDelegate, NSWindowDelegate, N
     private var phoneticText = ""
     private var headingWidth: CGFloat = 0
     private var hasPresented = false
+    private var guide: GuideWindow?
+    private var backgroundLaunch = false
+    private var usedApp = false
     var bodyStack: NSStackView!
     var contextCard: NSView!
     var meaningScroll: NSScrollView!
@@ -256,17 +259,44 @@ final class LookupProvider: NSObject, NSApplicationDelegate, NSWindowDelegate, N
         return .terminateLater
     }
 
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        backgroundLaunch = GuidePolicy.background(NSAppleEventManager.shared().currentAppleEvent)
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApplication.shared.servicesProvider = self
         NSUpdateDynamicServices()
         setupClipboardShortcut()
         startWorker()
-        // Build AppKit controls once when the run loop is free. No clipboard read,
-        // window ordering, or app activation until an explicit lookup.
+        backgroundLaunch = backgroundLaunch || GuidePolicy.background(NSAppleEventManager.shared().currentAppleEvent)
+        // Warm the lookup panel before offering help. Neither step reads the clipboard.
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.panel == nil else { return }
-            self.makePanel()
+            guard let self else { return }
+            if self.panel == nil { self.makePanel() }
+            self.offerGuide(background: self.backgroundLaunch)
         }
+    }
+
+    private func offerGuide(background: Bool) {
+        let root = ProcessInfo.processInfo.environment["IELTS_LOOKUP_TEST_ROOT"]
+            .map { URL(fileURLWithPath: $0, isDirectory: true) }
+            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("OptionD", isDirectory: true)
+        if GuidePolicy.shouldOffer(background: background, alreadyUsed: usedApp, defaults: .standard, root: root) {
+            showGuide()
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if !hasVisibleWindows { offerGuide(background: false) }
+        return false
+    }
+
+    @objc func showGuide() {
+        if guide?.isVisible != true { guide = GuideWindow(shortcut: shortcutAvailable) }
+        NSApp.activate()
+        guide?.makeKeyAndOrderFront(nil)
+        UserDefaults.standard.set(true, forKey: GuidePolicy.seenKey)
     }
 
     func setupClipboardShortcut() {
@@ -296,6 +326,9 @@ final class LookupProvider: NSObject, NSApplicationDelegate, NSWindowDelegate, N
         documentItem.target = self
         menu.addItem(documentItem)
         menu.addItem(.separator())
+        let guideItem = NSMenuItem(title: "使用教程…", action: #selector(showGuide), keyEquivalent: "")
+        guideItem.target = self
+        menu.addItem(guideItem)
         let quitItem = NSMenuItem(title: "退出查词", action: #selector(quit), keyEquivalent: "")
         quitItem.target = self
         menu.addItem(quitItem)
@@ -670,6 +703,8 @@ final class LookupProvider: NSObject, NSApplicationDelegate, NSWindowDelegate, N
     }
 
     func showPanel(term: String, source: String, performLookup: Bool) {
+        usedApp = true
+        guide?.orderOut(nil)
         if let frontmost = NSWorkspace.shared.frontmostApplication,
            frontmost.bundleIdentifier != Bundle.main.bundleIdentifier {
             returnApplication = frontmost
@@ -953,6 +988,8 @@ final class LookupProvider: NSObject, NSApplicationDelegate, NSWindowDelegate, N
     private var bookFocusObserver: NSObjectProtocol?
 
     @objc func openBook() {
+        usedApp = true
+        guide?.orderOut(nil)
         let book = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/阅读生词本.app")
         let workspace = NSWorkspace.shared
         let config = NSWorkspace.OpenConfiguration()

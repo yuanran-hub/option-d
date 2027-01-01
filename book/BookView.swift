@@ -3,7 +3,7 @@ import AppKit
 import UniformTypeIdentifiers
 
 private enum BrowseMode: String, CaseIterable, Identifiable {
-    case words = "单词", passages = "原文"
+    case words = "单词", passages = "原文", map = "图谱"
     var id: Self { self }
 }
 
@@ -247,6 +247,10 @@ struct BookView: View {
     @ObservedObject var store: BookStore
     @ObservedObject var controls: BookDelegate
     @State private var mode: BrowseMode = .words
+    @State private var modeBeforeMap: BrowseMode = .words
+    @State private var mapWord: String?
+    @State private var mapPinned = false
+    @State private var lastMapWord: String?
     @State private var query = ""
     @State private var wordIDs: [String] = []
     @State private var passages: [Passage] = []
@@ -269,51 +273,23 @@ struct BookView: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $columns) {
-            sidebar
-                .navigationSplitViewColumnWidth(min: 214, ideal: 244, max: 320)
-        } detail: {
-            VStack(spacing: 0) {
-                detail.frame(maxWidth: .infinity, maxHeight: .infinity)
-                if activeWord != nil { reviewBar }
-            }
-            .frame(minWidth: 370, maxWidth: .infinity, maxHeight: .infinity)
-            .toolbar {
-                if let undo = undoReceipt {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button("撤销删除", systemImage: "arrow.uturn.backward") {
-                            edit("undo", receipt: undo)
-                        }
-                        .labelStyle(.titleAndIcon).disabled(editingWord)
-                        .help("恢复「" + undo.word + "」及原文")
-                    }
-                }
-                ToolbarItemGroup(placement: .primaryAction) {
-                    Button("删除词条", systemImage: "trash", action: deleteSelection)
-                        .help(activeWord.map { "删除「" + $0 + "」及其原文记录" } ?? "删除词条")
-                        .disabled(activeWord == nil || editingWord)
-                    Menu {
-                        Button("打开 Word 文稿", action: openDocument)
-                        Button("导出完整词库（JSON）…") { save(.json) }
-                        Divider()
-                        Button("备份词库…") { save(.zip) }.disabled(backingUp)
-                    } label: { Label("导出与备份", systemImage: "square.and.arrow.up") }
-                    .menuIndicator(.hidden).help("导出与备份")
-                }
-            }
+        VStack(spacing: 0) {
+            if mode == .map { mapContent } else { readerContent }
         }
-        .navigationSplitViewStyle(.balanced)
         .focusedSceneValue(\.readerCommands, ReaderActions(
             delete: activeWord == nil || editingWord ? nil : deleteSelection,
             undo: editingWord ? nil : undoReceipt.map { receipt in { edit("undo", receipt: receipt) } },
             document: openDocument, export: { save(.json) }, backup: backingUp ? nil : { save(.zip) }))
         .frame(minWidth: 650, minHeight: 400)
-        .onAppear { updateResults(newRound: order == .random) }
+        .onAppear {
+            controls.mapVisible = mode == .map
+            updateResults(newRound: order == .random)
+        }
         .onChange(of: searching) { if searching { controls.cancelHold() } else { editingSearch = false } }
         .onChange(of: store.revision) { updateResults() }
         .onChange(of: order) { updateResults(preferMatch: true, newRound: order == .random) }
         .onChange(of: selectedPassage) { choosePassageWord() }
-        .onChange(of: mode) { endSearch() }
+        .onDisappear { controls.mapVisible = false }
         .onChange(of: phase) { if phase == .active { store.refresh() } }
         .onReceive(NotificationCenter.default.publisher(for: .bookFind)) { _ in beginSearch() }
         .onReceive(NotificationCenter.default.publisher(for: .bookMove)) { note in
@@ -332,15 +308,80 @@ struct BookView: View {
         }
     }
 
+    private var readerContent: some View {
+        NavigationSplitView(columnVisibility: $columns) {
+            sidebar
+                .navigationSplitViewColumnWidth(min: 230, ideal: 244, max: 320)
+        } detail: {
+            VStack(spacing: 0) {
+                detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+                if activeWord != nil { reviewBar }
+            }
+            .frame(minWidth: 370, maxWidth: .infinity, maxHeight: .infinity)
+            .toolbar { readerTools }
+        }
+        .navigationSplitViewStyle(.balanced)
+    }
+
+    private var mapContent: some View {
+        VStack(spacing: 0) {
+            if let problem = store.problem {
+                HStack {
+                    Text("词库暂时无法更新").font(.callout)
+                    Button("重新读取") { store.refresh() }.help(problem)
+                }.padding(8)
+            }
+            VocabularyMapView(index: store.index, selection: mapSelection,
+                              deletionTarget: editingWord ? nil : activeWord, onDelete: { word in
+                guard mode == .map, !editingWord, activeWord == word else { return }
+                deleteSelection()
+            }) {
+                if mode == .map { switchMode(modeBeforeMap) }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .toolbar {
+            ToolbarItem(placement: .principal) { modePicker.frame(width: 190) }
+            readerTools
+        }
+    }
+
+    private var modePicker: some View {
+        Picker("浏览方式", selection: Binding(get: { mode }, set: switchMode)) {
+            ForEach(BrowseMode.allCases) { item in Text(item.rawValue).tag(item) }
+        }.pickerStyle(.segmented).labelsHidden().controlSize(.large)
+    }
+
+    @ToolbarContentBuilder private var readerTools: some ToolbarContent {
+        if let undo = undoReceipt {
+            ToolbarItem(placement: .primaryAction) {
+                Button("撤销删除", systemImage: "arrow.uturn.backward") {
+                    edit("undo", receipt: undo)
+                }
+                .labelStyle(.titleAndIcon).disabled(editingWord)
+                .help("恢复「" + undo.word + "」及原文")
+            }
+        }
+        ToolbarItemGroup(placement: .primaryAction) {
+            Button("删除词条", systemImage: "trash", action: deleteSelection)
+                .help(activeWord.map { "删除「" + $0 + "」及其原文记录" } ?? "删除词条")
+                .disabled(activeWord == nil || editingWord)
+            Menu {
+                Button("打开 Word 文稿", action: openDocument)
+                Button("导出完整词库（JSON）…") { save(.json) }
+                Divider()
+                Button("备份词库…") { save(.zip) }.disabled(backingUp)
+            } label: { Label("导出与备份", systemImage: "square.and.arrow.up") }
+            .menuIndicator(.hidden).help("导出与备份")
+        }
+    }
+
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(spacing: 10) {
                 search
                 HStack(spacing: 10) {
-                    Picker("浏览方式", selection: $mode) {
-                        ForEach(BrowseMode.allCases) { item in Text(item.rawValue).tag(item) }
-                    }.pickerStyle(.segmented).labelsHidden().controlSize(.large)
-                    Spacer(minLength: 0)
+                    modePicker.frame(maxWidth: .infinity)
                     Menu {
                         Picker("排序", selection: $order) {
                             ForEach(BookOrder.allCases) { value in Text(value.title).tag(value) }
@@ -613,6 +654,11 @@ struct BookView: View {
         let oldWordIndex = selectedWord.flatMap { wordIDs.firstIndex(of: $0) } ?? 0
         let oldPassageIndex = passages.firstIndex { $0.id == selectedPassage } ?? 0
         let index = store.index
+        if let id = mapWord, index.byWord[id] == nil {
+            mapWord = nil
+            mapPinned = false
+        }
+        if let id = lastMapWord, index.byWord[id] == nil { lastMapWord = nil }
         let text = BookIndex.searchText(query)
         wordIDs = order.arrange(index.words, matching: { text.isEmpty || index.wordText[$0.id]?.contains(text) == true },
                                 added: { $0.first_seen ?? $0.last_seen ?? "" },
@@ -644,22 +690,68 @@ struct BookView: View {
         updateResults()
         selectedPassage = text
         passageWord = lemma
-        mode = .passages
+        switchMode(.passages)
     }
     private func openWord(_ lemma: String) {
         query = ""
         updateResults()
-        mode = .words
+        switchMode(.words)
         selectedWord = lemma
         searching = false
     }
     private var activeWord: String? {
-        mode == .words ? selectedWord : passageWord
+        switch mode {
+        case .words: return selectedWord
+        case .passages: return passageWord
+        case .map:
+            guard mapPinned, store.problem == nil else { return nil }
+            return mapWord.flatMap { store.index.byWord[$0]?.id }
+        }
+    }
+
+    // Dismissing a pin disables deletion, but returning to the list should still
+    // take the reader to the last word they deliberately visited on the map.
+    private var mapSelection: Binding<String?> {
+        Binding(get: { mapWord }, set: { id in
+            guard mode == .map else { return }
+            mapWord = id.flatMap { store.index.byWord[$0]?.id }
+            mapPinned = mapWord != nil
+            if let mapWord { lastMapWord = mapWord }
+        })
+    }
+
+    private func switchMode(_ next: BrowseMode) {
+        guard next != mode else { return }
+        endSearch()
+        controls.cancelHold()
+        if next == .map {
+            modeBeforeMap = mode
+            // The incoming list selection is a visual hint, never a deletion target.
+            mapWord = activeWord
+            mapPinned = false
+            lastMapWord = mapWord
+        } else if mode == .map {
+            if let id = lastMapWord, store.index.byWord[id] != nil {
+                if next == .words && !wordIDs.contains(id) {
+                    query = ""
+                    updateResults()
+                }
+                if wordIDs.contains(id) { selectedWord = id }
+                if next == .passages, currentPassage?.words[id] != nil { passageWord = id }
+            }
+            mapWord = nil
+            mapPinned = false
+            lastMapWord = nil
+            columns = .all
+        }
+        controls.mapVisible = next == .map
+        mode = next
     }
     private var undoReceipt: DeletionReceipt? {
         try? JSONDecoder().decode(DeletionReceipt.self, from: undoData)
     }
     private func beginSearch() {
+        if mode == .map { switchMode(.words) }
         controls.cancelHold()
         if columns == .detailOnly { columns = .all }
         editingSearch = true
@@ -674,7 +766,7 @@ struct BookView: View {
         editingSearch = false
     }
     private func moveSelection(by direction: Int) {
-        guard !editingWord, let id = activeWord else { return }
+        guard mode != .map, !editingWord, let id = activeWord else { return }
         let sequence = mode == .words ? wordIDs : currentPassage.map(orderedWords) ?? []
         guard let index = sequence.firstIndex(of: id), sequence.indices.contains(index + direction) else { return }
         let next = sequence[index + direction]
@@ -744,7 +836,13 @@ struct BookView: View {
                 let data = try BookTools.run("book_edit.py", [root.path, action, receipt.word, receipt.token])
                 let result = try JSONDecoder().decode(EditResult.self, from: data)
                 DispatchQueue.main.async {
-                    if action == "delete" { undoData = (try? JSONEncoder().encode(receipt)) ?? Data() }
+                    if action == "delete" {
+                        undoData = (try? JSONEncoder().encode(receipt)) ?? Data()
+                        if mode == .map, mapWord == receipt.word {
+                            mapPinned = false
+                            mapWord = nil
+                        }
+                    }
                     if action == "undo" { undoData = Data() }
                     if let warning = result.warning {
                         notice = BookNotice(title: "词库已保存，文稿同步未完成", detail: warning, retrySync: true)
@@ -828,5 +926,6 @@ enum BookTools {
 extension Notification.Name {
     static let bookFind = Self("ReadingBook.Find")
     static let bookMove = Self("ReadingBook.Move")
+    static let bookMapEscape = Self("ReadingBook.MapEscape")
     static let bookReopen = Self("ReadingBook.Reopen")
 }

@@ -203,6 +203,38 @@ class LookupAcceptance(unittest.TestCase):
             self.assertIn(b, text)
             self.assertNotIn("count", row)
 
+    def test_literal_inflection_shares_storage_context_and_deletion(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            phrase = "The court validated the claim."
+            display = backend.collect("validated", root, save=False, lemma_hint="validated")
+            self.assertEqual(display["lemma"], "validated")
+            for hint in ("validated", "validate", "validated"):
+                saved = backend.collect("validated", root, context=phrase, parts=[2], lemma_hint=hint)
+                self.assertEqual((saved["lemma"], saved["total"]), ("validate", 1))
+            backend.collect("validate", root, context="We validate the results.", parts=[1])
+            db = backend.open_records(root)
+            items = backend.records(db)
+            db.close()
+            self.assertEqual(len(items), 1)
+            self.assertEqual(len(items[0]["contexts"]), 2)
+            self.assertEqual(items[0]["translation"].count("经过验证的"), 1)
+            self.assertIn("使有效", items[0]["translation"])
+            self.assertEqual(json.loads(items[0]["forms"]), ["validated", "validate"])
+            before_delete = time.time_ns()
+            edit(root, "delete", "validate", "del-validated")
+            stale = backend.collect("validated", root, lemma_hint="validated", requested_ns=before_delete)
+            self.assertTrue(stale["superseded_by_delete"])
+            edit(root, "undo", "validate", "del-validated")
+
+    def test_storage_keeps_independent_senses(self):
+        for word in ("saw", "found", "left", "being"):
+            lookup = backend.dictionary_lookup(word, lemma_hint=word)
+            self.assertEqual(backend.storage_entry(lookup)["lemma"], word)
+        for word, root in (("policies", "policy"), ("went", "go"), ("children", "child")):
+            lookup = backend.dictionary_lookup(word, lemma_hint=word)
+            self.assertEqual(backend.storage_entry(lookup)["lemma"], root)
+
     def test_irregular_and_ambiguous_lemmas(self):
         self.assertEqual(backend.dictionary_lookup("went")["lemma"], "go")
         self.assertEqual(backend.dictionary_lookup("children")["lemma"], "child")

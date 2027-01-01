@@ -2,7 +2,7 @@
 
 **复制英文，按 ⌥D，中文释义就浮在原文旁。** 在网页、PDF 或电子书里遇到生词，手不用离开键盘。看懂了，按 Esc 接着读。词典随 App 安装，断网也能查，收录和补例句都在后台进行。
 
-[**下载「查词」Mac 版（DMG）**](https://github.com/yuanran-hub/option-d/releases/latest/download/Chaci.dmg) · [使用截图](#使用截图) · [版本记录](https://github.com/yuanran-hub/option-d/releases)
+[**下载「查词」Mac 版（DMG）**](https://github.com/yuanran-hub/option-d/releases/latest/download/Chaci.dmg) · [安装和上手](#安装) · [使用截图](#使用截图) · [生词图谱](#生词图谱) · [版本记录](https://github.com/yuanran-hub/option-d/releases)
 
 macOS 26 及以上 · 支持 Apple 芯片与 Intel · 免费开源
 
@@ -40,10 +40,31 @@ macOS 26 及以上 · 支持 Apple 芯片与 Intel · 免费开源
   <img src="assets/notebook.png" width="740" alt="生词本将两句原文归在 turn down 下，释义默认遮住，按住空格查看">
 </picture>
 
+## 生词图谱
+
+**从一个词，找到一群相关的词。** 打开生词本，切到「图谱」。把指针移到圆点上看简明释义，点一下固定，再点词条看完整解释、原句和关联词。想从某个词开始，可以用左下角的词表直接定位。
+
+<img src="assets/word-map.png" width="810" alt="图谱示例，melody 与音乐相关的词聚在一起，旁边显示中文释义">
+
+图里只出现自己收录的词。颜色表示大致的语义分组，连线表示较强的关联，灰点表示暂时难以判断。上图用示例词演示。分组在 Mac 本机完成，查词浮窗无需等待图谱计算。
+
+点错收录了熟词？在详情窗点「删除」，词条和它的原文记录会一起从生词本移除。工具栏的「撤销删除」可恢复最近一次删除。按 Esc 能逐层返回。
+
 ## 安装
 
 1. 打开下载的磁盘映像，把「查词」拖到「应用程序」。
-2. 从「应用程序」打开「查词」。看到 Mac 菜单栏的「词」，复制一个英文单词，按 **⌥D** 就能试用。要在开机登录后随时查词，可将它加入 macOS 登录项。登录后只在菜单栏显示「词」，按 ⌥D 时才弹出浮窗。
+2. 从「应用程序」打开「查词」。新用户第一次打开会看到一页教程，点示例里的 `offer` 或 `turn down` 就能试用。示例不会写进生词本。按 Esc 可跳过，从菜单栏「词 → 使用教程」可随时重看。
+3. 在网页上复制一个英文单词，同时按 **Option 和 D**。复制整句也可以，点浮窗中的词查释义。想开机后随时查词，可将「查词」加入 macOS 登录项。登录后只在菜单栏显示「词」。
+
+<details>
+<summary>看看首次使用教程</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/quick-start-dark.png">
+  <img src="assets/quick-start.png" width="474" alt="首次使用教程，复制英文按 Option 加 D 查词，可用英文示例练习点词或查短语">
+</picture>
+
+</details>
 
 升级时先在菜单栏的「词」中退出旧版，再把新版拖到「应用程序」并选择替换。若使用 1.10 或更早的公开版，替换前先把旧 App 改名为「查词」。生词本单独保存在本机，升级后会自动载入。
 
@@ -76,7 +97,7 @@ open "build/查词.app"
 
 ## 运行测试
 
-完成开发版构建后，可运行查词与洗牌测试。
+完成开发版构建后，可运行查词、洗牌、首次使用和图谱测试。
 
 ```sh
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PWD/build/查词.app/Contents/Resources/runtime/vendor" \
@@ -84,6 +105,10 @@ OPTION_D_DICTIONARY_DATA="$PWD/.build/data" \
   /usr/bin/python3 -m unittest discover -s runtime
 xcrun swiftc book/BookData.swift tests/ShuffleTests.swift -o .build/shuffle-tests
 .build/shuffle-tests
+xcrun swiftc QuickStart.swift ReadingStyle.swift tests/QuickStartTests.swift -o .build/guide-tests
+.build/guide-tests
+xcrun swiftc -O book/BookData.swift book/MapLayout.swift book/MapSemantics.swift tests/MapTests.swift -o .build/map-tests
+.build/map-tests
 ```
 
 制作 DMG 后，可用临时目录验证磁盘映像、应用签名、查词、短语、删除与撤销、导出和备份。已安装 Rosetta 的 Apple 芯片 Mac 可在命令末尾加 `--both` 同时验证两种架构的查词服务。

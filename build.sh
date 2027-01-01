@@ -32,6 +32,8 @@ else
 fi
 cp Info.plist "$app/Contents/Info.plist"
 cp book/Info.plist "$helper/Contents/Info.plist"
+mkdir -p "$helper/Contents/Resources"
+cp book/WordMap.html "$helper/Contents/Resources/"
 cp runtime/backend.py runtime/context_notes.py runtime/example_service.py runtime/phrase_lookup.py "$runtime/"
 cp runtime/book/*.py "$runtime/book/"
 cp LICENSE licenses/*.txt "$resources/licenses/"
@@ -47,7 +49,7 @@ build_executable() {
 }
 build_executable ReadingBook "$helper/Contents/MacOS/ReadingBook" book/*.swift
 codesign --force --sign - "$helper"
-build_executable OptionD "$app/Contents/MacOS/OptionD" Lookup.swift
+build_executable OptionD "$app/Contents/MacOS/OptionD" Lookup.swift QuickStart.swift
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 if [[ "${1:-}" == --dmg ]]; then

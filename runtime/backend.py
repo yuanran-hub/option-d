@@ -122,6 +122,40 @@ def dictionary_lookup(value, dictionary=DATA / "dictionary.sqlite", lemma_hint="
     return result
 
 
+def merge_lines(first, later):
+    return "\n".join(dict.fromkeys(line for text in (first, later)
+                                   for line in (text or "").splitlines() if line.strip()))
+
+
+def storage_entry(result, dictionary=DATA / "dictionary.sqlite"):
+    """Keep a literal lookup visible, but file unambiguous inflections with their headword."""
+    word = result["lemma"]
+    if word != result["surface"].lower() or " " in word:
+        return result
+    exchange = dict(pair.split(":", 1) for pair in (result.get("exchange") or "").split("/") if ":" in pair)
+    base, kind = exchange.get("0", ""), exchange.get("1", "")
+    if not base or base == word or "," in base or not re.fullmatch("[pdis3]+", kind):
+        return result
+    # An independent verb paradigm (saw/sawed, found/founded) or a separate
+    # lexical sense (left = 左边) must still be available as its own entry.
+    if any(exchange.get(k) not in (None, "", word) for k in "pdi3rt") or (
+            exchange.get("s") not in (None, "", word) and not result["translation"].startswith("pl.")):
+        return result
+    senses = result["translation"].splitlines()
+    markers = r"复数|过去式|过去分词|现在分词|第三人称单数|^pl\."
+    if not senses or any(not (re.search(markers, line) or
+                              (re.match(r"^(?:a|adj)\.", line) and set(kind) <= set("pdi")))
+                         for line in senses if line.strip()):
+        return result
+    canonical = dictionary_lookup(base, dictionary, lemma_hint=base)
+    if not canonical["found"] or canonical["lemma"] != base:
+        return result
+    canonical["surface"] = result["surface"]
+    for key in ("translation", "definition"):
+        canonical[key] = merge_lines(canonical[key], result[key])
+    return canonical
+
+
 def open_records(root):
     folder = root / "Reading" / ".查词数据"
     folder.mkdir(parents=True, exist_ok=True)
@@ -296,6 +330,8 @@ def collect(value, root=ROOT, source="选词查词", save=True, dictionary=DATA 
     if not save:
         result.update({"saved": False, "total": 0})
         return result
+    literal = result
+    result = storage_entry(literal, dictionary)
     folder = root / "Reading" / ".查词数据"
     folder.mkdir(parents=True, exist_ok=True)
     with (folder / "writer.lock").open("a") as lock:
@@ -306,7 +342,14 @@ def collect(value, root=ROOT, source="选词查词", save=True, dictionary=DATA 
             db.close()
             return dict(result, saved=False, superseded_by_delete=True)
         now = datetime.now().astimezone().isoformat(timespec="seconds")
-        previous = db.execute("SELECT forms, phonetic FROM entries WHERE lemma=?", (result["lemma"],)).fetchone()
+        previous = db.execute("SELECT forms, phonetic, translation, definition FROM entries WHERE lemma=?", (result["lemma"],)).fetchone()
+        if previous and result["lemma"] != literal["lemma"]:
+            # Preserve personal edits and only append senses from the requested form.
+            for key in ("translation", "definition"):
+                if previous[key]:
+                    result[key] = merge_lines(previous[key], literal[key])
+            db.execute("UPDATE entries SET translation=?, definition=? WHERE lemma=?",
+                       (result["translation"], result["definition"], result["lemma"]))
         if previous and (previous["phonetic"] or "").strip():
             result["phonetic"] = previous["phonetic"]
         forms = json.loads(previous["forms"]) if previous else []
@@ -389,8 +432,10 @@ def serve(root=ROOT):
             emit({"id": request["id"], "event": "saved", "error": str(error), "saved": False})
     def enrich_request(request):
         try:
-            result = dictionary_lookup(request["term"], lemma_hint=request.get("lemma_hint", ""))
-            if not request.get("context") and not local_example(result["lemma"], root):
+            if request.get("context"):
+                return
+            result = storage_entry(dictionary_lookup(request["term"], lemma_hint=request.get("lemma_hint", "")))
+            if not local_example(result["lemma"], root):
                 from example_service import fetch_example
                 if fetch_example(result["lemma"], root / "Reading/.查词数据/examples.sqlite"):
                     with (root / "Reading/.查词数据/writer.lock").open("a") as lock:

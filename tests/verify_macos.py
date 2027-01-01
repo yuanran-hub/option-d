@@ -21,6 +21,10 @@ def check_bundle(app):
         arch = subprocess.check_output(["xcrun", "lipo", "-archs", binary], text=True)
         assert set(arch.split()) == {"arm64", "x86_64"}
     rt = app / "Contents/Resources/runtime"
+    graph = app / "Contents/Helpers/阅读生词本.app/Contents/Resources/WordMap.html"
+    assert graph.read_bytes() == (source / "book/WordMap.html").read_bytes()
+    assert not any(app.rglob("MapSeeds.json"))
+    assert not any(app.rglob("查词自动收录.*"))
     assert {p.name for p in (rt / "data").iterdir()} == {"dictionary.sqlite", "examples.sqlite"}
     assert not any(app.rglob("records.sqlite"))
     for arch in ("aarch64", "x86_64"):
@@ -55,6 +59,15 @@ def check_worker(rt, cpu, profile):
         return {word["lemma"]: word for word in data["entries"]}
 
     assert entries()["turn down"]["contexts"][0]["text"] == text
+    sentence = "The court validated the claim."
+    for hint in ("validate", "validated", "validate"):
+        result, saved = lookup(term="validated", context=sentence, parts=[2], lemma_hint=hint)
+        assert result["lemma"] == hint and saved["lemma"] == "validate"
+        assert saved["document_updated"]
+    assert "validated" not in entries()
+    assert len(entries()["validate"]["contexts"]) == 1
+    assert entries()["validate"]["contexts"][0]["occurrences"] == [{"parts": [2]}]
+    assert entries()["validate"]["translation"].count("经过验证的") == 1
     for action in ("delete", "undo"):
         run(rt / "book/book_edit.py", profile, action, "turn down", "test-token")
         assert ("turn down" in entries()) == (action == "undo")
