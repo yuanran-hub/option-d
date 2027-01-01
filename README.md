@@ -2,7 +2,7 @@
 
 **复制英文，按 ⌥D，中文释义就浮在原文旁。** 在网页、PDF 或电子书里遇到生词，手不用离开键盘。看懂了，按 Esc 接着读。词典随 App 安装，断网也能查，收录和补例句都在后台进行。
 
-[**下载查词 1.15 for Mac（DMG · 41.6 MB）**](https://github.com/yuanran-hub/option-d/raw/refs/heads/mac-download/Chaci.dmg) · [安装和上手](#安装) · [使用截图](#使用截图) · [生词图谱](#生词图谱) · [校验值](https://github.com/yuanran-hub/option-d/blob/mac-download/SHA256SUMS) · [版本记录](https://github.com/yuanran-hub/option-d/releases)
+[**下载查词 1.15 for Mac（DMG · 41.6 MB）**](https://github.com/yuanran-hub/option-d/releases/latest/download/Chaci.dmg) · [安装和上手](#安装) · [使用截图](#使用截图) · [生词图谱](#生词图谱) · [更新说明与校验值](https://github.com/yuanran-hub/option-d/releases/tag/v1.15) · [版本记录](https://github.com/yuanran-hub/option-d/releases)
 
 macOS 26 及以上 · 支持 Apple 芯片与 Intel · 免费开源
 
